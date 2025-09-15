@@ -1,0 +1,606 @@
+{
+  "name": "n8n_wf_4_get_active_lesson_summary_webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dd98b44d-3a33-4478-a602-e476f86ee44d",
+              "name": "lesson_topic",
+              "value": "={{ $json.lessonTitle }}",
+              "type": "string"
+            },
+            {
+              "id": "c8a57359-670d-49b8-b850-4a0a366bbcf9",
+              "name": "user_id",
+              "value": "={{ $('user\\'s input data').item.json.user_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        368,
+        1248
+      ],
+      "id": "0771e80a-6f0d-4083-a7af-23cec4c76746",
+      "name": "get_lesson_topic"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "documentURL": "={{ $json.user_learning_plan_document }}"
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        -640,
+        1376
+      ],
+      "id": "e4669297-1be1-4246-b67e-0164ed3c20bd",
+      "name": "Get user learning plan",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "15KyBA0PwV1NMqEW",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Получаем все входящие элементы\nlet items = $input.all();\n\n// Функция для анализа уроков\nfunction analyzeLessons(content) {\n  // Разбиваем контент на строки\n  const lines = content.split('\\n');\n  \n  let firstIncompleteLesson = null;\n  let firstIncompleteLessonFullRecord = null;\n  let hasIncompleteLessons = false;\n  \n  // Ищем строки, которые начинаются с \"[] День\" или \"[X] День\"\n  for (let line of lines) {\n    const trimmedLine = line.trim();\n    \n    // Проверяем, что строка начинается с \"[] День\" (пустые скобки - незавершенный урок)\n    if (trimmedLine.startsWith('[] День')) {\n      hasIncompleteLessons = true;\n      \n      // Если это первый найденный незавершенный урок, сохраняем его\n      if (firstIncompleteLesson === null) {\n        // Сохраняем полную строку без символов переноса\n        firstIncompleteLessonFullRecord = trimmedLine;\n        \n        const colonIndex = trimmedLine.indexOf(':');\n        if (colonIndex !== -1) {\n          // Получаем часть после \"День X:\"\n          firstIncompleteLesson = trimmedLine.substring(colonIndex + 1).trim();\n        }\n      }\n    }\n  }\n  \n  return {\n    firstIncompleteLesson: firstIncompleteLesson,\n    isLearningTopicComplete: !hasIncompleteLessons,\n    fullRecord: firstIncompleteLesson ? firstIncompleteLessonFullRecord : null,\n    completedRecord: firstIncompleteLesson ? firstIncompleteLessonFullRecord.replace('[]', '[X]') : null\n  };\n}\n\n// Обрабатываем первый элемент (если есть данные)\nif (items.length > 0 && items[0].json && items[0].json.content) {\n  const content = items[0].json.content;\n  const analysis = analyzeLessons(content);\n  \n  // Возвращаем результат в формате n8n\n  return [{\n    json: {\n      lessonTitle: analysis.firstIncompleteLesson,\n      found: analysis.firstIncompleteLesson !== null,\n      is_learning_topic_complete: analysis.isLearningTopicComplete,\n      google_docs_study_plan_record: analysis.fullRecord,\n      lesson_is_completed: analysis.completedRecord\n    }\n  }];\n} else {\n  // Если нет данных, возвращаем пустой результат\n  return [{\n    json: {\n      lessonTitle: null,\n      found: false,\n      is_learning_topic_complete: false,\n      google_docs_study_plan_record: null,\n      lesson_is_completed: null,\n      error: \"Нет данных для обработки\"\n    }\n  }];\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -416,
+        1376
+      ],
+      "id": "145646f0-7f32-4cd8-ae3d-1a553de3a8e7",
+      "name": "Get first unfinished lesson from learning plan"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "998b64e9-706d-4800-aec4-107e0c002e36",
+              "name": "learning_topic",
+              "value": "={{ $json.learning_topic }}",
+              "type": "string"
+            },
+            {
+              "id": "3f0a4c2e-5903-4e4b-92b3-d12ece75da62",
+              "name": "user_id",
+              "value": "={{ $json.user_id }}",
+              "type": "string"
+            },
+            {
+              "id": "21b6788a-eb83-47e7-a641-a220d7145805",
+              "name": "user_learning_plan_document",
+              "value": "={{ $json.google_document_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -880,
+        1376
+      ],
+      "id": "e8d7223e-c9cc-40bc-9df5-8f0098664d10",
+      "name": "user's input data"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ddf911ec-7960-42dd-a940-c2d26c9145b9",
+              "leftValue": "={{ $json.is_learning_topic_complete }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -192,
+        1376
+      ],
+      "id": "2ccbc5b0-398d-4fc3-91d7-569b2f9daf35",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "chatId": "77594911",
+        "text": "=Вы уже завершили обучение по курсу: {{ $('user\\'s input data').item.json.learning_topic }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        32,
+        1472
+      ],
+      "id": "39dbf1b4-6999-42ad-b51a-4fe29d55512f",
+      "name": "all lessons are completed message",
+      "webhookId": "46ec8550-020f-42ec-9e84-22417bad72f2",
+      "credentials": {
+        "telegramApi": {
+          "id": "DYDGpuIO3X8tmVSg",
+          "name": "telegram_diplom_prod"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "/webhook/get-active-lesson-summary-prod",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -1344,
+        1376
+      ],
+      "id": "722f6257-484a-4606-a667-aff4a2f45036",
+      "name": "Webhook",
+      "webhookId": "e2f8e020-a8f7-46ee-b1e6-516a8cc15c0e"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Получаем данные\n  const userId = $json.body.user_id;\n  const learningTopic = $json.body.learning_topic;\n  const rawGoogleDocumentId = $json.body.google_document_id;\n\n  // Извлекаем чистый Google Document ID\n  let googleDocumentId = rawGoogleDocumentId;\n  if (rawGoogleDocumentId && rawGoogleDocumentId.includes(\" is \")) {\n      googleDocumentId = rawGoogleDocumentId.split(\" is \").pop().trim();\n  }\n\n  const quizResult = {\n    user_id: userId,\n    learning_topic: learningTopic,\n    google_document_id: googleDocumentId, // теперь содержит только чистый ID\n  };\n\n  return [{ json: quizResult }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1088,
+        1376
+      ],
+      "id": "a1fd6111-6723-41e6-bd8c-74626c181d61",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "chatId": "77594911",
+        "text": "=Не смог создать конспект по теме урока {{ $('get_lesson_topic').item.json.lesson_topic }}. Обратитесь к куратору курса",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        608,
+        1504
+      ],
+      "id": "95114c86-3e68-4eee-a8a9-ff82b2179f66",
+      "name": "flowise failed to create quiz message",
+      "webhookId": "48ddf524-ea83-4aa6-bddf-70285b045470",
+      "credentials": {
+        "telegramApi": {
+          "id": "DYDGpuIO3X8tmVSg",
+          "name": "telegram_diplom_prod"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let userIdLessonTopic, learningTopicGoogleDoc, googleDocLink;\n\n// Диагностика: проверяем все доступные ноды\nconsole.log('=== ДИАГНОСТИКА N8N НОДОВ ===');\n\n// Аналогично для других нод\ntry {\n  console.log('Проверяем ноду \"get_lesson_topic\"...');\n  const userIdLessonTopicNode = $(\"get_lesson_topic\");\n  console.log('Нода найдена, количество элементов:', userIdLessonTopicNode.all().length);\n  \n  if (userIdLessonTopicNode.all().length > 0) {\n    const userIdLessonTopicData = userIdLessonTopicNode.first().json;\n    console.log('JSON данные:', JSON.stringify(userIdLessonTopicData, null, 2));\n    \n    if (userIdLessonTopicData && userIdLessonTopicData.lesson_topic && userIdLessonTopicData.user_id) {\n      userIdLessonTopic = userIdLessonTopicData;\n      console.log('✅ Данные успешно извлечены из \"get_lesson_topic\"');\n    } else {\n      console.log('❌ Данные найдены, но нет полей lesson_topic или user_id');\n    }\n  } else {\n    console.log('❌ Нода \"get_lesson_topic\" пустая');\n  }\n} catch (error) {\n  console.log('❌ Ошибка при обращении к ноде \"get_lesson_topic\":', error.message);\n}\n\ntry {\n  console.log('Проверяем ноду \"user\\'s input data\"...');\n  const learningTopicGoogleDocNode = $(\"user's input data\");\n  console.log('Нода найдена, количество элементов:', learningTopicGoogleDocNode.all().length);\n  \n  if (learningTopicGoogleDocNode.all().length > 0) {\n    const learningTopicGoogleDocData = learningTopicGoogleDocNode.first().json;\n    console.log('JSON данные:', JSON.stringify(learningTopicGoogleDocData, null, 2));\n    \n    if (learningTopicGoogleDocData && learningTopicGoogleDocData.learning_topic && learningTopicGoogleDocData.user_learning_plan_document) {\n      learningTopicGoogleDoc = learningTopicGoogleDocData;\n      console.log('✅ Данные успешно извлечены из \"user\\'s input data\"');\n    } else {\n      console.log('❌ Данные найдены, но нет полей learning_topic или user_learning_plan_document');\n    }\n  } else {\n    console.log('❌ Нода \"user\\'s input data\" пустая');\n  }\n} catch (error) {\n  console.log('❌ Ошибка при обращении к ноде \"user\\'s input data\":', error.message);\n}\n\ntry {\n  console.log('Проверяем ноду \"Update a document\"...');\n  const googleDocLinkNode = $(\"Update a document\");\n  console.log('Нода найдена, количество элементов:', googleDocLinkNode.all().length);\n  \n  if (googleDocLinkNode.all().length > 0) {\n    const googleDocLinkData = googleDocLinkNode.first().json;\n    console.log('JSON данные:', JSON.stringify(googleDocLinkData, null, 2));\n    \n    if (googleDocLinkData && googleDocLinkData.documentId) {\n      googleDocLink = googleDocLinkData;\n      console.log('✅ Данные успешно извлечены из \"Update a document\"');\n    } else {\n      console.log('❌ Данные найдены, но нет полей documentId');\n    }\n  } else {\n    console.log('❌ Нода \"Update a document\" пустая');\n  }\n} catch (error) {\n  console.log('❌ Ошибка при обращении к ноде \"Update a document\":', error.message);\n}\n\nconsole.log('=== РЕЗУЛЬТАТЫ ДИАГНОСТИКИ ===');\nconsole.log('userIdLessonTopic найден:', !!userIdLessonTopic);\nconsole.log('googleDocLink найден:', !!userIdLessonTopic);\nconsole.log('learningTopicGoogleDoc найден:', !!learningTopicGoogleDoc);\n\n// Проверки с ошибками\nif (!googleDocLink) {\n  throw new Error('Не найдены ссылка на google doc документ от ноды \"googleDocLink\"');\n}\n\n// Проверки с ошибками\nif (!userIdLessonTopic) {\n  throw new Error('Не найдены данные про тему урока и id пользователя от ноды \"get_lesson_topic\"');\n}\n\nif (!learningTopicGoogleDoc) {\n  throw new Error('Не найдены тема обучающего курса и ссылка на google doc от ноды \"user\\'s input data\"');\n}\n\n// Формируем итоговый JSON\nconst finalResult = [{\n  user_id: userIdLessonTopic.user_id,\n  learning_topic: learningTopicGoogleDoc.learning_topic,\n  google_document_id: learningTopicGoogleDoc.user_learning_plan_document,\n  lesson_topic: userIdLessonTopic.lesson_topic,\n  url_google_doc_with_current_lesson_summary: googleDocLink.documentId\n}];\n\nconsole.log('Итоговый результат:', JSON.stringify(finalResult, null, 2));\n\nreturn finalResult.map(item => ({\n  json: item\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1376,
+        1232
+      ],
+      "id": "f7884b71-bf7b-4627-9be1-62d936b44bbd",
+      "name": "make_final_output_for_webhook"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1648,
+        1232
+      ],
+      "id": "202b2175-24fd-4b1c-b653-e339a32a3d99",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://flowise.ittelo.biz/api/v1/prediction/6abb9bc8-116c-4087-bb4a-9c7334e27f59",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "question",
+              "value": "={{ $json.lesson_topic }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        592,
+        1248
+      ],
+      "id": "a4d631fd-96b4-407a-833b-ff2f93bb3e6f",
+      "name": "flowise_get_summary",
+      "retryOnFail": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Очистка JSON от лишних символов\nconst rawText = $input.first().json.text;\nconst parsedData = rawText\n//const parsedData = JSON.stringify(rawText);\n\nreturn {\n  json: {\n    parsed_data: parsedData,\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        1232
+      ],
+      "id": "16d6f93d-c285-4c8b-9cf3-eea7aa3a50db",
+      "name": "Parse summary from flowise"
+    },
+    {
+      "parameters": {
+        "folderId": "1_itAYmsy_NR8AY21L7VXOtEi7jFJFtfC",
+        "title": "={{ $('user\\'s input data').item.json.user_id }}_{{ $('user\\'s input data').item.json.learning_topic }}_{{ $('get_lesson_topic').item.json.lesson_topic }}"
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        1232
+      ],
+      "id": "fadc7926-b3c0-44dc-9cd2-3ff056b9c206",
+      "name": "Create a document",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "15KyBA0PwV1NMqEW",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "={{ $json.id }}",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "insert",
+              "text": "={{ $('Parse summary from flowise').item.json.parsed_data }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        1232
+      ],
+      "id": "dd229335-5413-4ceb-af71-9a4943ab7a71",
+      "name": "Update a document",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "15KyBA0PwV1NMqEW",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "### Настроено Error Workflow\n\nError workflow логирует ошибки в google sheets, а также отправляет сообщения в telegram",
+        "width": 384,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1632,
+        1184
+      ],
+      "typeVersion": 1,
+      "id": "4f05a947-55eb-4f76-82f6-e949e8a9217f",
+      "name": "Sticky Note12"
+    },
+    {
+      "parameters": {
+        "content": "### Входные данные\nПолучаем:\n- **learning_topic** - тема обучающего курса\n- **user_id** - id пользователя (chat_id телеграмм)\n- **google_document_id** - id google doc документа с планом обучения",
+        "height": 736,
+        "width": 464,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1184,
+        960
+      ],
+      "typeVersion": 1,
+      "id": "09c14c00-b614-4983-8fc0-356ec6253647",
+      "name": "Sticky Note5"
+    },
+    {
+      "parameters": {
+        "content": "### Получаем первый непройденный урок\n- скачиваем текст google doc документа\n- получаем первый непройденный урок\n- формируем признак не завершен ли обучающий курс `is_learning_topic_complete` ",
+        "height": 736,
+        "width": 464,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -704,
+        960
+      ],
+      "typeVersion": 1,
+      "id": "82c66862-eabd-4dcb-a82e-f32f03f0a225",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "### Завершен ли курс\n- если не завершен продолжаем workflow\n- если завершен, информируем пользователя в telegram\n",
+        "height": 736,
+        "width": 480
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -224,
+        960
+      ],
+      "typeVersion": 1,
+      "id": "3bf0cef0-d986-4455-82f5-35647fb4ae24",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "content": "### Создаем lesson summary в flowise\n- получаем тему первого непройденного урока\n- вызываем flowise AgentFlow `pom_diplom_get_lesson_summary_RAG`\n- retry on fail (max tries = 3, wait=1s)\n- информирование в телеграм при ошибке flowise или http request",
+        "height": 736,
+        "width": 464,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        288,
+        960
+      ],
+      "typeVersion": 1,
+      "id": "588a555b-e2b3-4411-8927-c52ced8b2712",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "### Создаем документ c summary\n- парсим ответ от flowise\n- создаем google doc\n- получаем id документа\n\nФормируем JSON Output для всего workflow, который содержит:\n- `user_id` - id пользователя\n- `learning_topic` - тема обучающего курса\n- `google_document_id` - id google doc документа\n- `lesson_topic` - тема урока\n- `url_google_doc_with_current_lesson_summary` - id google doc документа, содержащего конспект урока\n\n",
+        "height": 736,
+        "width": 752,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        768,
+        960
+      ],
+      "typeVersion": 1,
+      "id": "f00d64ca-a8f2-47fa-8c18-c598a1fbe195",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "## Возврат финального JSON ответа\n\nОтвет возвращем в Response body",
+        "height": 736,
+        "width": 384,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1568,
+        960
+      ],
+      "typeVersion": 1,
+      "id": "4b1c6176-6b0d-4d2f-9799-30b439f7dc1a",
+      "name": "Sticky Note11"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "get_lesson_topic": {
+      "main": [
+        [
+          {
+            "node": "flowise_get_summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get user learning plan": {
+      "main": [
+        [
+          {
+            "node": "Get first unfinished lesson from learning plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get first unfinished lesson from learning plan": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "user's input data": {
+      "main": [
+        [
+          {
+            "node": "Get user learning plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "get_lesson_topic",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "all lessons are completed message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "user's input data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "make_final_output_for_webhook": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "flowise_get_summary": {
+      "main": [
+        [
+          {
+            "node": "Parse summary from flowise",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "flowise failed to create quiz message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse summary from flowise": {
+      "main": [
+        [
+          {
+            "node": "Create a document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a document": {
+      "main": [
+        [
+          {
+            "node": "Update a document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update a document": {
+      "main": [
+        [
+          {
+            "node": "make_final_output_for_webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Moscow",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "TwpWS6qn4JsmHbEJ"
+  },
+  "versionId": "0eb90d7d-b19a-4db4-9913-9d1973892ec5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1cc48f85fbdc97a846e633e8308a5bb1385223fa25488e0571f60df4136796e8"
+  },
+  "id": "ORuUTBGHpj3mOkBB",
+  "tags": []
+}

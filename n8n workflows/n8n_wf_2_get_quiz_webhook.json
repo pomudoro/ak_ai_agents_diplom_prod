@@ -1,0 +1,986 @@
+{
+  "name": "n8n_wf_2_get_quiz_webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dd98b44d-3a33-4478-a602-e476f86ee44d",
+              "name": "lesson_topic",
+              "value": "={{ $json.lessonTitle }}",
+              "type": "string"
+            },
+            {
+              "id": "c8a57359-670d-49b8-b850-4a0a366bbcf9",
+              "name": "user_id",
+              "value": "={{ $('user\\'s input data').item.json.user_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        368,
+        1216
+      ],
+      "id": "1c9774c5-1d59-44c1-84b2-0b709b14bc2e",
+      "name": "get_lesson_topic"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://flowise.ittelo.biz/api/v1/prediction/a146a5b3-f1c9-4ac4-a8d9-0e49e9790821",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "question",
+              "value": "={{ $json.lesson_topic }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        592,
+        1216
+      ],
+      "id": "e784a2ba-24d0-4629-945d-5e5c30746148",
+      "name": "flowise_get_quiz",
+      "retryOnFail": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "chatId": "77594911",
+        "message": "={{ $json.formTitle }}",
+        "responseType": "customForm",
+        "defineForm": "json",
+        "jsonOutput": "={{ $json.formFields }}",
+        "options": {
+          "messageButtonLabel": "Начать тестирование",
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1456,
+        1200
+      ],
+      "id": "5d103a76-080f-4554-9f06-a5ce73fe3539",
+      "name": "Send message and wait for response",
+      "webhookId": "9d0ff186-7f73-45ae-ac21-53010d061136",
+      "retryOnFail": false,
+      "credentials": {
+        "telegramApi": {
+          "id": "DYDGpuIO3X8tmVSg",
+          "name": "telegram_diplom_prod"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://flowise.ittelo.biz/api/v1/prediction/a4beaa17-346a-4d97-ba65-23ef087d7fe8",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"question\": \"start\",\n  \"streaming\": false,\n  \"overrideConfig\": {\n    \"returnSourceDocuments\": false,\n    \"startState\": [\n      {\n        \"key\": \"lesson_topic\",\n        \"value\": \"{{ $('get_lesson_topic').item.json.lesson_topic }}\"\n      },\n      {\n        \"key\": \"quiz_with_answers_json\",\n        \"value\": {{ JSON.stringify($json.data) }}\n      }\n    ]\n  }\n}",
+        "options": {
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        1200
+      ],
+      "id": "545b4583-36d5-42ed-92c4-0587a0ed768b",
+      "name": "flowise_get_quiz_evaluation1",
+      "retryOnFail": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Очистка JSON от лишних символов\nconst rawText = $input.first().json.text;\nconst parsedData = JSON.parse(rawText);\nconst cleanedData = JSON.stringify(parsedData)\n\nreturn {\n  json: {\n    parsed_data: parsedData,\n    cleaned_data: cleanedData\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        1200
+      ],
+      "id": "bcd5021d-699b-44b1-9c2a-98fd7ec3b8e9",
+      "name": "Parse quiz questions from flowise"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Получаем данные quiz из предыдущего node\nconst quizData = $json.parsed_data.quiz_questions;\n\n// Функция для создания поля формы\nfunction createFormField(questionData) {\n  const baseField = {\n    \"fieldLabel\": questionData.question,\n    \"requiredField\": true\n  };\n\n  // Проверяем, есть ли варианты ответов\n  const hasOptions = questionData.answer_option_1 && \n                    questionData.answer_option_1.trim() !== \"\";\n\n  if (hasOptions) {\n    // Создаем dropdown для вопросов с вариантами\n    const options = [];\n    \n    // Добавляем все непустые варианты ответов\n    ['answer_option_1', 'answer_option_2', 'answer_option_3', 'answer_option_4']\n      .forEach(optionKey => {\n        if (questionData[optionKey] && questionData[optionKey].trim() !== \"\") {\n          options.push({\n            \"option\": questionData[optionKey]\n          });\n        }\n      });\n\n    return {\n      ...baseField,\n      \"fieldType\": \"dropdown\",\n      \"fieldOptions\": {\n        \"values\": options\n      },\n      \"multiselect\": true // Это дает поведение как у checkboxes\n    };\n  } else {\n    // Создаем textarea для открытых вопросов\n    return {\n      ...baseField,\n      \"fieldType\": \"textarea\",\n      \"placeholder\": \"Введите ваш развернутый ответ...\"\n    };\n  }\n}\n\n// Генерируем массив полей формы\nconst formFields = quizData.map(questionData => createFormField(questionData));\n\n// Получить значение question из ноды flowise_get_quiz (тема урока)\nconst questionValue = $(\"flowise_get_quiz\").first().json.question;\n\n// Возвращаем результат в формате n8n\nreturn [{\n  json: {\n    formFields: formFields,\n    formTitle: `Тестирование по теме урока: ${questionValue}`,\n    formDescription: \"Пожалуйста, ответьте на все вопросы. Для вопросов с вариантами выберите один ответ, для открытых вопросов дайте развернутый ответ.\"\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1072,
+        1200
+      ],
+      "id": "32a85622-b4d4-47cb-bf6b-bfb7bd9cf676",
+      "name": "Make dynamic JSON for n8n quiz form"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawText = $input.first().json.text;\nconst parsedData = JSON.parse(rawText);\n\nreturn {\n  json: {\n    parsed_data: parsedData\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2384,
+        1248
+      ],
+      "id": "4229d55b-4ccb-4123-862c-87086a461136",
+      "name": "Parse flowise quiz evaluation output"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Получаем данные из предыдущей ноды\nlet items = $input.all();\n\n// Извлекаем данные из JSON структуры\nconst testData = items[0].json.parsed_data.questions_analysis;\n\n// Подсчитываем метрики\nconst totalQuestions = testData.length;\nlet correctAnswers = 0;\n\n// Подсчитываем количество правильных ответов\ntestData.forEach(question => {\n  if (question.is_correct) {\n    correctAnswers++;\n  }\n});\n\n// Вычисляем процент правильных ответов\nconst scorePercentage = Math.round((correctAnswers / totalQuestions) * 100);\n\n// Определяем, пройден ли тест (60% и выше)\nconst isPassed = scorePercentage >= 60;\nconst passedStatus = isPassed ? \"Тема урока пройдена\" : \"Тема урока не пройдена, повторите материал\";\n\n// Функция для экранирования HTML символов\nfunction escapeHtml(text) {\n  return text\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;');\n}\n\n// Формируем детализацию по каждому вопросу\nlet questionDetails = \"\";\ntestData.forEach((question, index) => {\n  const questionNumber = index + 1;\n  const userAnswer = question.user_answer.replace(/[\\[\\]\"]/g, ''); // Убираем лишние символы\n  const answerStatus = question.is_correct ? \"<b>Ответ правильный</b> ✅\" : \"<b>Ответ неправильный</b> ❌\";\n  \n  questionDetails += `<b>Вопрос ${questionNumber}:</b> ${escapeHtml(question.question_text)}\\n`;\n  questionDetails += `Ваш ответ: ${escapeHtml(userAnswer)}\\n`;\n  questionDetails += `${answerStatus}\\n`;\n  \n  // Добавляем комментарий только для неправильных ответов\n  if (!question.is_correct) {\n    questionDetails += `\\n<b>Комментарий:</b> ${escapeHtml(question.analysis)}\\n`;\n  }\n  \n  questionDetails += \"\\n\"; // Добавляем пустую строку между вопросами\n});\n\n// Формируем итоговое сообщение для Telegram с HTML форматированием\n// Примечание: тему урока нужно будет подставить из предыдущих нод\nconst statusWithBold = isPassed \n  ? `<b>Тема урока пройдена ✅</b>`\n  : `<b>Тема урока не пройдена, повторите материал ❌</b>`;\n//получаем тему урока из другой предыдущей ноды\nconst lessonTopicValue = $(\"flowise_get_quiz\").first().json.question;\n\nconst telegramMessage = `<b>Тест по теме урока:</b> ${lessonTopicValue}\n\n<b>Ваша оценка:</b> ${scorePercentage}%\n${statusWithBold}\n\n${questionDetails.trim()}`;\n\n// Возвращаем результат в формате n8n\nreturn [{\n  json: {\n    totalQuestions: totalQuestions,\n    correctAnswers: correctAnswers,\n    scorePercentage: scorePercentage,\n    isPassed: isPassed,\n    passedStatus: passedStatus,\n    telegramMessage: telegramMessage,\n    detailedResults: {\n      questions: testData.map((question, index) => ({\n        questionNumber: index + 1,\n        questionText: question.question_text,\n        userAnswer: question.user_answer.replace(/[\\[\\]\"]/g, ''),\n        isCorrect: question.is_correct,\n        analysis: question.analysis\n      }))\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2592,
+        1248
+      ],
+      "id": "2f4f88fe-e2da-4673-97ff-a4fab42b377d",
+      "name": "Calculate User Score and Summary"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "documentURL": "={{ $json.user_learning_plan_document }}"
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        -704,
+        1376
+      ],
+      "id": "a8faef31-2a81-43a5-8c24-f40287ceda4d",
+      "name": "Get user learning plan",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "15KyBA0PwV1NMqEW",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Получаем все входящие элементы\nlet items = $input.all();\n\n// Функция для анализа уроков\nfunction analyzeLessons(content) {\n  // Разбиваем контент на строки\n  const lines = content.split('\\n');\n  \n  let firstIncompleteLesson = null;\n  let firstIncompleteLessonFullRecord = null;\n  let hasIncompleteLessons = false;\n  \n  // Ищем строки, которые начинаются с \"[] День\" или \"[X] День\"\n  for (let line of lines) {\n    const trimmedLine = line.trim();\n    \n    // Проверяем, что строка начинается с \"[] День\" (пустые скобки - незавершенный урок)\n    if (trimmedLine.startsWith('[] День')) {\n      hasIncompleteLessons = true;\n      \n      // Если это первый найденный незавершенный урок, сохраняем его\n      if (firstIncompleteLesson === null) {\n        // Сохраняем полную строку без символов переноса\n        firstIncompleteLessonFullRecord = trimmedLine;\n        \n        const colonIndex = trimmedLine.indexOf(':');\n        if (colonIndex !== -1) {\n          // Получаем часть после \"День X:\"\n          firstIncompleteLesson = trimmedLine.substring(colonIndex + 1).trim();\n        }\n      }\n    }\n  }\n  \n  return {\n    firstIncompleteLesson: firstIncompleteLesson,\n    isLearningTopicComplete: !hasIncompleteLessons,\n    fullRecord: firstIncompleteLesson ? firstIncompleteLessonFullRecord : null,\n    completedRecord: firstIncompleteLesson ? firstIncompleteLessonFullRecord.replace('[]', '[X]') : null\n  };\n}\n\n// Обрабатываем первый элемент (если есть данные)\nif (items.length > 0 && items[0].json && items[0].json.content) {\n  const content = items[0].json.content;\n  const analysis = analyzeLessons(content);\n  \n  // Возвращаем результат в формате n8n\n  return [{\n    json: {\n      lessonTitle: analysis.firstIncompleteLesson,\n      found: analysis.firstIncompleteLesson !== null,\n      is_learning_topic_complete: analysis.isLearningTopicComplete,\n      google_docs_study_plan_record: analysis.fullRecord,\n      lesson_is_completed: analysis.completedRecord\n    }\n  }];\n} else {\n  // Если нет данных, возвращаем пустой результат\n  return [{\n    json: {\n      lessonTitle: null,\n      found: false,\n      is_learning_topic_complete: false,\n      google_docs_study_plan_record: null,\n      lesson_is_completed: null,\n      error: \"Нет данных для обработки\"\n    }\n  }];\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -464,
+        1376
+      ],
+      "id": "dd05b232-284e-4e60-b23e-f80a5bdcda37",
+      "name": "Get first unfinished lesson from learning plan"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "998b64e9-706d-4800-aec4-107e0c002e36",
+              "name": "learning_topic",
+              "value": "={{ $json.learning_topic }}",
+              "type": "string"
+            },
+            {
+              "id": "3f0a4c2e-5903-4e4b-92b3-d12ece75da62",
+              "name": "user_id",
+              "value": "={{ $json.user_id }}",
+              "type": "string"
+            },
+            {
+              "id": "21b6788a-eb83-47e7-a641-a220d7145805",
+              "name": "user_learning_plan_document",
+              "value": "={{ $json.google_document_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1072,
+        1376
+      ],
+      "id": "8940be35-eab0-4dbd-a527-434590d33094",
+      "name": "user's input data"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ddf911ec-7960-42dd-a940-c2d26c9145b9",
+              "leftValue": "={{ $json.is_learning_topic_complete }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -192,
+        1376
+      ],
+      "id": "48984928-00fa-4656-a257-2bb028024ee1",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "chatId": "77594911",
+        "text": "=Вы уже завершили обучение по курсу: {{ $('user\\'s input data').item.json.learning_topic }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        32,
+        1504
+      ],
+      "id": "7f7b62ca-5061-4810-8c44-de2e57008f34",
+      "name": "all lessons are completed message",
+      "webhookId": "e735c0f4-dc1b-4546-b13a-3e08cea5842e",
+      "credentials": {
+        "telegramApi": {
+          "id": "DYDGpuIO3X8tmVSg",
+          "name": "telegram_diplom_prod"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c39340f0-8a26-469f-87b2-82c87edfb4f3",
+              "leftValue": "={{ $json.isPassed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2944,
+        1376
+      ],
+      "id": "46e9fc15-434d-4f83-977a-fad52f83c134",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "chatId": "77594911",
+        "text": "=Не смог оценить тест по теме урока {{ $('get_lesson_topic').item.json.lesson_topic }}. Обратитесь к куратору курса",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2080,
+        1472
+      ],
+      "id": "16032ceb-38b2-4fed-8963-e269dd5c3f31",
+      "name": "flowise failed to create test message1",
+      "webhookId": "130813c3-829b-44a0-a0dc-1c4a2d0cc400",
+      "credentials": {
+        "telegramApi": {
+          "id": "DYDGpuIO3X8tmVSg",
+          "name": "telegram_diplom_prod"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "={{ $('user\\'s input data').item.json.user_learning_plan_document }}",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "replaceAll",
+              "text": "={{ $('Get first unfinished lesson from learning plan').item.json.google_docs_study_plan_record }}",
+              "replaceText": "={{ $('Get first unfinished lesson from learning plan').item.json.lesson_is_completed }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        3168,
+        1280
+      ],
+      "id": "7a195572-ab38-4b04-a0a2-7eb0f7673176",
+      "name": "Update learning plan",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "15KyBA0PwV1NMqEW",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "77594911",
+        "text": "={{ $json.telegramMessage }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2512,
+        1520
+      ],
+      "id": "7dd67feb-851c-45c4-a365-69a0ba535b3a",
+      "name": "Send quiz summary to user",
+      "webhookId": "6842d62e-9d1e-4acf-9f9d-a7fcc24bdca6",
+      "credentials": {
+        "telegramApi": {
+          "id": "DYDGpuIO3X8tmVSg",
+          "name": "telegram_diplom_prod"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "/webhook/get-quiz-prod",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -2032,
+        1376
+      ],
+      "id": "5f3dc3be-757e-425c-931b-084c377b8c87",
+      "name": "Webhook",
+      "webhookId": "eb47baa5-65e2-4b7f-b8ab-6287243b3c99"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Получаем данные\n  const userId = $json.body.user_id;\n  const learningTopic = $json.body.learning_topic;\n  const rawGoogleDocumentId = $json.body.google_document_id;\n\n  // Извлекаем чистый Google Document ID\n  let googleDocumentId = rawGoogleDocumentId;\n  if (rawGoogleDocumentId && rawGoogleDocumentId.includes(\" is \")) {\n      googleDocumentId = rawGoogleDocumentId.split(\" is \").pop().trim();\n  }\n\n  const quizResult = {\n    user_id: userId,\n    learning_topic: learningTopic,\n    google_document_id: googleDocumentId, // теперь содержит только чистый ID\n  };\n\n  return [{ json: quizResult }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1280,
+        1376
+      ],
+      "id": "7a4f7a60-be27-4ca5-aa8f-8ca415cd4838",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "chatId": "77594911",
+        "text": "=Не смог создать тест по теме урока {{ $('get_lesson_topic').item.json.lesson_topic }}. Обратитесь к куратору курса",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        592,
+        1536
+      ],
+      "id": "252ffb8f-047b-4988-971c-3e2d05a9d2e4",
+      "name": "flowise failed to create quiz message",
+      "webhookId": "196cec69-c3df-4908-adeb-58ef1800596c",
+      "credentials": {
+        "telegramApi": {
+          "id": "DYDGpuIO3X8tmVSg",
+          "name": "telegram_diplom_prod"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let userScoreStatus, userIdLessonTopic, learningTopicGoogleDoc;\n\n// Диагностика: проверяем все доступные ноды\nconsole.log('=== ДИАГНОСТИКА N8N НОДОВ ===');\n\n// Попробуем получить список всех доступных нодов (если такая возможность есть)\ntry {\n  // Диагностика ноды \"Calculate User Score and Summary\"\n  console.log('Проверяем ноду \"Calculate User Score and Summary\"...');\n  const userScoreSummaryNode = $(\"Calculate User Score and Summary\");\n  console.log('Нода найдена, количество элементов:', userScoreSummaryNode.all().length);\n  \n  if (userScoreSummaryNode.all().length > 0) {\n    console.log('Данные из первого элемента:', JSON.stringify(userScoreSummaryNode.first(), null, 2));\n    const userScoreSummaryData = userScoreSummaryNode.first().json;\n    console.log('JSON данные:', JSON.stringify(userScoreSummaryData, null, 2));\n    \n    if (userScoreSummaryData && ('scorePercentage' in userScoreSummaryData || 'isPassed' in userScoreSummaryData)) {\n      userScoreStatus = userScoreSummaryData;\n      console.log('✅ Данные успешно извлечены из \"Calculate User Score and Summary\"');\n    } else {\n      console.log('❌ Данные найдены, но нет полей scorePercentage или isPassed');\n    }\n  } else {\n    console.log('❌ Нода \"Calculate User Score and Summary\" пустая');\n  }\n} catch (error) {\n  console.log('❌ Ошибка при обращении к ноде \"Calculate User Score and Summary\":', error.message);\n}\n\n// Аналогично для других нод\ntry {\n  console.log('Проверяем ноду \"get_lesson_topic\"...');\n  const userIdLessonTopicNode = $(\"get_lesson_topic\");\n  console.log('Нода найдена, количество элементов:', userIdLessonTopicNode.all().length);\n  \n  if (userIdLessonTopicNode.all().length > 0) {\n    const userIdLessonTopicData = userIdLessonTopicNode.first().json;\n    console.log('JSON данные:', JSON.stringify(userIdLessonTopicData, null, 2));\n    \n    if (userIdLessonTopicData && userIdLessonTopicData.lesson_topic && userIdLessonTopicData.user_id) {\n      userIdLessonTopic = userIdLessonTopicData;\n      console.log('✅ Данные успешно извлечены из \"get_lesson_topic\"');\n    } else {\n      console.log('❌ Данные найдены, но нет полей lesson_topic или user_id');\n    }\n  } else {\n    console.log('❌ Нода \"get_lesson_topic\" пустая');\n  }\n} catch (error) {\n  console.log('❌ Ошибка при обращении к ноде \"get_lesson_topic\":', error.message);\n}\n\ntry {\n  console.log('Проверяем ноду \"user\\'s input data\"...');\n  const learningTopicGoogleDocNode = $(\"user's input data\");\n  console.log('Нода найдена, количество элементов:', learningTopicGoogleDocNode.all().length);\n  \n  if (learningTopicGoogleDocNode.all().length > 0) {\n    const learningTopicGoogleDocData = learningTopicGoogleDocNode.first().json;\n    console.log('JSON данные:', JSON.stringify(learningTopicGoogleDocData, null, 2));\n    \n    if (learningTopicGoogleDocData && learningTopicGoogleDocData.learning_topic && learningTopicGoogleDocData.user_learning_plan_document) {\n      learningTopicGoogleDoc = learningTopicGoogleDocData;\n      console.log('✅ Данные успешно извлечены из \"user\\'s input data\"');\n    } else {\n      console.log('❌ Данные найдены, но нет полей learning_topic или user_learning_plan_document');\n    }\n  } else {\n    console.log('❌ Нода \"user\\'s input data\" пустая');\n  }\n} catch (error) {\n  console.log('❌ Ошибка при обращении к ноде \"user\\'s input data\":', error.message);\n}\n\nconsole.log('=== РЕЗУЛЬТАТЫ ДИАГНОСТИКИ ===');\nconsole.log('userScoreStatus найден:', !!userScoreStatus);\nconsole.log('userIdLessonTopic найден:', !!userIdLessonTopic);\nconsole.log('learningTopicGoogleDoc найден:', !!learningTopicGoogleDoc);\n\n// Проверки с ошибками\nif (!userScoreStatus) {\n  throw new Error('Не найдены результаты тестирования от ноды \"Calculate User Score and Summary\"');\n}\n\nif (!userIdLessonTopic) {\n  throw new Error('Не найдены данные про тему урока и id пользователя от ноды \"get_lesson_topic\"');\n}\n\nif (!learningTopicGoogleDoc) {\n  throw new Error('Не найдены тема обучающего курса и ссылка на google doc от ноды \"user\\'s input data\"');\n}\n\n// Формируем итоговый JSON\nconst finalResult = [{\n  user_id: userIdLessonTopic.user_id,\n  learning_topic: learningTopicGoogleDoc.learning_topic,\n  google_document_id: learningTopicGoogleDoc.user_learning_plan_document,\n  lesson_topic: userIdLessonTopic.lesson_topic,\n  is_quiz_passed: userScoreStatus.isPassed,\n  is_all_lessons_finished: false,\n  score: userScoreStatus.scorePercentage,\n  created_at: new Date().toISOString()\n}];\n\nconsole.log('Итоговый результат:', JSON.stringify(finalResult, null, 2));\n\nreturn finalResult.map(item => ({\n  json: item\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        1392
+      ],
+      "id": "191c6d48-2931-41d8-88a6-0f2a6b28b599",
+      "name": "make_final_output_for_webhook"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $node['make_final_output_for_webhook'].json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        4256,
+        1232
+      ],
+      "id": "a393ed32-ebeb-4397-a5f7-7a9afc738c01",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "=  {\n    \"status\": \"processing\",\n    \"execution_id\": \"{{ $execution.id }}\",\n    \"resume_url\": \"{{ $execution.resumeUrl }}\",\n    \"message\": \"Quiz generation started\"\n  }\n",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        -1632,
+        1376
+      ],
+      "id": "0ef52813-113a-4496-bbad-ed4fdc089fa8",
+      "name": "immediate respond to webhook"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3824,
+        1232
+      ],
+      "id": "15e99b15-364b-4438-8998-f2f052f675cf",
+      "name": "Wait",
+      "webhookId": "d8f855c4-6d9a-432b-8e5f-e8fd8d074503"
+    },
+    {
+      "parameters": {
+        "content": "### Настроено Error Workflow\n\nError workflow логирует ошибки в google sheets, а также отправляет сообщения в telegram",
+        "width": 384,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -2320,
+        1168
+      ],
+      "typeVersion": 1,
+      "id": "2327251a-ed74-4164-acd3-2cb5e550788c",
+      "name": "Sticky Note12"
+    },
+    {
+      "parameters": {
+        "content": "### Обход 64 секундного ограничения webhook и разрыва сессии при запуске HITL (telegram node)\n** n8n имеет жесткое ограничение в 64 секунды на webhook ответы. Также HITL telegram ноды разрывал соединение, для избежания этого поведения использовал решение ниже\n\nРешение: Асинхронный polling с Wait Node\n\nRespond to Webhook Node `immediate respond to webhook` немедленно отвечает статусом 202 Accepted с данными:\n   ```json\n{\n    \"status\": \"processing\",\n    \"execution_id\": \"{{ $execution.id }}\",\n    \"resume_url\": \"{{ $execution.resumeUrl }}\",\n    \"message\": \"Quiz generation started\n}\n",
+        "height": 736,
+        "width": 384,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1840,
+        944
+      ],
+      "typeVersion": 1,
+      "id": "7ac65a1e-2ede-499d-b85a-665002db8d7b",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "### Входные данные\nПолучаем:\n- **learning_topic** - тема обучающего курса\n- **user_id** - id пользователя (chat_id телеграмм)\n- **google_document_id** - id google doc документа с планом обучения",
+        "height": 736,
+        "width": 464,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1376,
+        944
+      ],
+      "typeVersion": 1,
+      "id": "abe96371-3de4-4994-a155-26a20e348163",
+      "name": "Sticky Note5"
+    },
+    {
+      "parameters": {
+        "content": "### Получаем первый непройденный урок\n- скачиваем текст google doc документа\n- получаем первый непройденный урок\n- формируем признак не завершен ли обучающий курс `is_learning_topic_complete` ",
+        "height": 736,
+        "width": 464,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -768,
+        944
+      ],
+      "typeVersion": 1,
+      "id": "79b02896-953b-4b32-847d-520d1524b2e3",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "### Завершен ли курс\n- если не завершен продолжаем workflow\n- если завершен, информируем пользователя в telegram\n",
+        "height": 736,
+        "width": 480
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -272,
+        944
+      ],
+      "typeVersion": 1,
+      "id": "f956de42-a78b-4636-890a-6fb4e08dc17d",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "content": "### Создаем вопросы quiz в flowise\n- получаем тему первого непройденного урока\n- вызываем flowise AgentFlow `pom_diplom_get_quiz`\n- retry on fail (max tries = 3, wait=1s)\n- информирование в телеграм при ошибке flowise или http request",
+        "height": 736,
+        "width": 464,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        272,
+        944
+      ],
+      "typeVersion": 1,
+      "id": "28155f82-3d46-46c3-9188-2725312dee45",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "### Парсим текст с вопросами и создаем JSON для формы тестирования\n- парсим текст с вопросами, полученный от flowise\n- создаем JSON с вопросами для HITL Telegram node\n",
+        "height": 736,
+        "width": 464,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        800,
+        944
+      ],
+      "typeVersion": 1,
+      "id": "9241a9fe-293d-46a5-9c1e-5de81193b0cf",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "### HITL нода telegram для quiz\nОтправляем сформированную форму с quiz пользователю и ждем завершения тестирования пользователем\n",
+        "height": 736,
+        "width": 464,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1296,
+        944
+      ],
+      "typeVersion": 1,
+      "id": "1a32e47e-5af9-41b7-8105-68c311197df5",
+      "name": "Sticky Note6"
+    },
+    {
+      "parameters": {
+        "content": "### Оцениваем ответы пользователя с помощью flowise\n- отправляем в flowise AgentFlow `pom_diplom_get_quiz_evaluation_json_input` тему урока и вопросы quiz вместе с ответами пользователя\n- по каждом вопросу quiz получаем JSON с номером вопроса, текстом вопроса, ответом пользователя, правильным ответом, признак правильный ли ответ пользователя, объяснение что именно в ответе пользователя неверно\n- retry on fail (max tries = 3, wait=1s)\n- информирование в телеграм при ошибке flowise или http request\n\n",
+        "height": 736,
+        "width": 464,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1776,
+        944
+      ],
+      "typeVersion": 1,
+      "id": "7896ef0f-292c-4d9c-b395-bb618422ea9d",
+      "name": "Sticky Note7"
+    },
+    {
+      "parameters": {
+        "content": "### Парсим оценку теста flowise и считаем оценку пользователя за quiz\n- делаем чистый JSON с результатом quiz в ноде `Parse flowise quiz evaluation output`\n- в ноде `Calculate User Score and Summary` считаем оценку за quiz, добавляем признак пройдена ли тема урока (оценка больше или равна 60%), формируем отчет по оценки quiz в виде телеграм сообщение (оценка, пройден ли quiz, какие ответы правильные, для неправильных вопросов добавляем объяснение что именно неверно\n- отправляем отчет о quiz в телеграм\n\n",
+        "height": 736,
+        "width": 464,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2288,
+        944
+      ],
+      "typeVersion": 1,
+      "id": "c3c33728-4f69-4f43-92f7-34446828b3aa",
+      "name": "Sticky Note8"
+    },
+    {
+      "parameters": {
+        "content": "### Обновляем план обучения в google docs\nЕсли quiz по теме урока пройден, обновляем google doc документ с планом обучения\n\nФормируем JSON Output для всего workflow, который содержит:\n- `user_id` - id пользователя\n- `learning_topic` - тема обучающего курса\n- `google_document_id` - id google doc документа\n- `lesson_topic` - тема урока\n- `is_quiz_passed` - признак пройден ли quiz\n- `is_all_lessons_finished` - признак пройдены ли все уроки в обучающем курсе\n- `score` - оценка за quiz\n- `created_at` - дата прохождения quiz\n\n\n",
+        "height": 736,
+        "width": 784,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2816,
+        944
+      ],
+      "typeVersion": 1,
+      "id": "c4a396f9-5692-4422-a712-ce08676c4002",
+      "name": "Sticky Note9"
+    },
+    {
+      "parameters": {
+        "content": "## Wait нода для опросов по `resume_url`\n\nRespond to Webhook Node `immediate respond to webhook` отправила внешним сервиса `$execution.resumeUrl` и теперь они делают GET запросы на `$execution.resumeUrl`, нода Wait ждет эти GET запросы",
+        "height": 736,
+        "width": 384,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        3648,
+        944
+      ],
+      "typeVersion": 1,
+      "id": "6e61d670-f954-4ab8-b3f5-e3ae1ddd4653",
+      "name": "Sticky Note10"
+    },
+    {
+      "parameters": {
+        "content": "## Возврат финального JSON ответа\n\nОтвет возвращем в Response body",
+        "height": 736,
+        "width": 384,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        4064,
+        944
+      ],
+      "typeVersion": 1,
+      "id": "616dfead-eac6-4c81-8a4a-d827ac9d4104",
+      "name": "Sticky Note11"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "get_lesson_topic": {
+      "main": [
+        [
+          {
+            "node": "flowise_get_quiz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "flowise_get_quiz": {
+      "main": [
+        [
+          {
+            "node": "Parse quiz questions from flowise",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "flowise failed to create quiz message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send message and wait for response": {
+      "main": [
+        [
+          {
+            "node": "flowise_get_quiz_evaluation1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "flowise_get_quiz_evaluation1": {
+      "main": [
+        [
+          {
+            "node": "Parse flowise quiz evaluation output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "flowise failed to create test message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse quiz questions from flowise": {
+      "main": [
+        [
+          {
+            "node": "Make dynamic JSON for n8n quiz form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make dynamic JSON for n8n quiz form": {
+      "main": [
+        [
+          {
+            "node": "Send message and wait for response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse flowise quiz evaluation output": {
+      "main": [
+        [
+          {
+            "node": "Calculate User Score and Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate User Score and Summary": {
+      "main": [
+        [
+          {
+            "node": "Send quiz summary to user",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get user learning plan": {
+      "main": [
+        [
+          {
+            "node": "Get first unfinished lesson from learning plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get first unfinished lesson from learning plan": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "user's input data": {
+      "main": [
+        [
+          {
+            "node": "Get user learning plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "get_lesson_topic",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "all lessons are completed message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Update learning plan",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "make_final_output_for_webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "immediate respond to webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "user's input data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update learning plan": {
+      "main": [
+        [
+          {
+            "node": "make_final_output_for_webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "make_final_output_for_webhook": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "immediate respond to webhook": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Moscow",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "TwpWS6qn4JsmHbEJ"
+  },
+  "versionId": "0e65ee60-4b54-4a08-bb87-6bd5f8b3f6dc",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1cc48f85fbdc97a846e633e8308a5bb1385223fa25488e0571f60df4136796e8"
+  },
+  "id": "eT33JmtEnrvDBoo8",
+  "tags": []
+}

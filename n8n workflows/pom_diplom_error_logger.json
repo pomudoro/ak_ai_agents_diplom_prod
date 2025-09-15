@@ -1,0 +1,198 @@
+{
+  "name": "pom_diplom_error_logger",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        976,
+        304
+      ],
+      "id": "90102372-40b5-4563-a750-8bdf807bccd2",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1aEy83zmFh7PaWZHGkI0ROsTxhvFwU3dXF2vE8mhtshQ",
+          "mode": "list",
+          "cachedResultName": "diplom_ai_agents_errors",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1aEy83zmFh7PaWZHGkI0ROsTxhvFwU3dXF2vE8mhtshQ/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "error_logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1aEy83zmFh7PaWZHGkI0ROsTxhvFwU3dXF2vE8mhtshQ/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $now.format('yyyy-MM-dd HH:mm') }}",
+            "Workflow": "={{ $json.workflow.name }}",
+            "URL": "={{ $json.execution.url }}",
+            "Node": "={{ $json.execution.error.node.name }}",
+            "Error Message": "={{ $json.execution.error.message }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Workflow",
+              "displayName": "Workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "URL",
+              "displayName": "URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Node",
+              "displayName": "Node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Error Message",
+              "displayName": "Error Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1312,
+        160
+      ],
+      "id": "92da3a97-075d-4233-9d28-9ec839bfd6c6",
+      "name": "Log Error",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "maVn4XBnJq6KJG7Q",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "# Error Logger",
+        "height": 580,
+        "width": 740,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        848,
+        96
+      ],
+      "id": "c50edf65-ac48-48c4-9a15-11728b7de2ff",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "chatId": "77594911",
+        "text": "=n8n Error Alert\n\nWorkflow: {{ $json.workflow.name }}\nNode: {{ $json.execution.error.node.name }}\nTime: {{ $now.format('yyyy-MM-dd HH:mm') }}\nError: {{ $json.execution.error.message }}\nURL: {{ $json.execution.url }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1312,
+        480
+      ],
+      "id": "066ee53f-d746-4b0c-a657-a85f01ba8185",
+      "name": "Send error message",
+      "webhookId": "f1bf39df-0edf-4d47-a31f-413f7add0458",
+      "credentials": {
+        "telegramApi": {
+          "id": "FevMXippE3mln9w9",
+          "name": "telegram_diplom"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "# 🛠️ Setup Guide  \n\n---\n### 1️⃣ Link This as Your Error Workflow  \n- Go to **Settings** → **Error Workflow** → Select this workflow as your global error handler.\n- The parent workflow **MUST BE ACTIVE**.\n---\n",
+        "height": 580,
+        "width": 600
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        208,
+        96
+      ],
+      "id": "5ef8b5a8-c9a1-4067-98b3-e2dd3f1d20c9",
+      "name": "Sticky Note1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Log Error",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send error message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Moscow",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "43985c3e-f940-4d38-bf29-0122b5d71749",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1cc48f85fbdc97a846e633e8308a5bb1385223fa25488e0571f60df4136796e8"
+  },
+  "id": "TwpWS6qn4JsmHbEJ",
+  "tags": []
+}

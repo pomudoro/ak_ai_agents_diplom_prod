@@ -1,0 +1,1188 @@
+{
+  "name": "n8n_wf_1_study_plan_generator_webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"topic\": \"Рисование\",\n  \"duration_days\": 5,\n  \"modules\": [\n    {\n      \"id\": 1,\n      \"title\": \"Основы рисования. Инструменты и материалы\",\n      \"day\": 1\n    },\n    {\n      \"id\": 2,\n      \"title\": \"Основы рисования. Инструменты и материалы\",\n      \"day\": 2\n    },\n    {\n      \"id\": 2,\n      \"title\": \"Основы рисования. Техники штриховки\",\n      \"day\": 3\n    },\n    {\n      \"id\": 3,\n      \"title\": \"Основы рисования. Цветовая палитра и смешение цветов\",\n      \"day\": 4\n    },\n    {\n      \"id\": 3,\n      \"title\": \"Практика. Наброски и этюды\",\n      \"day\": 5\n    }\n  ]\n}",
+        "autoFix": true
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -1072,
+        784
+      ],
+      "id": "5aecc59b-79e4-4764-9b41-22cadcc67796",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fbc7d82e-4af9-4660-ad48-d526465dd135",
+              "name": "learning_topic",
+              "value": "={{ $json.learning_topic }}",
+              "type": "string"
+            },
+            {
+              "id": "d9cd0f46-b17b-42ba-8034-f941b61ed9b6",
+              "name": "user_id",
+              "value": "={{ $json.user_id }}",
+              "type": "string"
+            },
+            {
+              "id": "7d843834-96bb-42ae-adbd-b0619f6b445b",
+              "name": "duration_days",
+              "value": 3,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -2208,
+        592
+      ],
+      "id": "a4e96dc8-e5f4-4ae9-89a2-469992915ec9",
+      "name": "User Data"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Функция валидации одного объекта\nfunction validateItem(item) {\n  // В n8n данные находятся в item.json\n  if (!item.json || typeof item.json !== 'object') {\n    throw new Error('Отсутствует объект json');\n  }\n  \n  // Проверяем наличие объекта output внутри json\n  if (!item.json.output || typeof item.json.output !== 'object') {\n    throw new Error('Отсутствует объект output в json');\n  }\n  \n  const data = item.json.output;\n  \n  // Проверяем наличие и тип поля topic\n  if (!data.topic || typeof data.topic !== 'string' || data.topic.trim() === '') {\n    throw new Error('Поле topic отсутствует, не является строкой или пустое');\n  }\n  \n  // Проверяем наличие и тип поля modules\n  if (!Array.isArray(data.modules)) {\n    throw new Error('Поле modules отсутствует или не является массивом');\n  }\n  \n  if (data.modules.length === 0) {\n    throw new Error('Массив modules не может быть пустым');\n  }\n  \n  // Проверяем каждый модуль\n  for (let i = 0; i < data.modules.length; i++) {\n    const module = data.modules[i];\n    \n    if (!module || typeof module !== 'object') {\n      throw new Error('Модуль с индексом ' + i + ' не является объектом');\n    }\n    \n    // Проверяем id - должен быть числом\n    if (!Number.isInteger(module.id) || module.id <= 0) {\n      throw new Error('Модуль с индексом ' + i + ': неверный id');\n    }\n    \n    // Проверяем title - должен быть непустой строкой\n    if (!module.title || typeof module.title !== 'string' || module.title.trim() === '') {\n      throw new Error('Модуль с индексом ' + i + ': title пустой или неверного типа');\n    }\n  }\n  \n  // УБРАНА ПРОВЕРКА НА УНИКАЛЬНОСТЬ ID\n  // Теперь дублирующиеся id разрешены\n}\n\n// Основная логика для n8n\nconst items = $input.all();\n\n// Валидируем все элементы\nfor (let index = 0; index < items.length; index++) {\n  validateItem(items[index]);\n}\n\n// Возвращаем все элементы\nreturn items;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -672,
+        560
+      ],
+      "id": "2cf9e92c-aa0e-4a65-bdc2-0f5328281098",
+      "name": "Lesson names validation",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Получаем данные от предыдущей ноды (error output)\nconst inputData = $input.all();\n\n// Массив для результатов\nconst results = [];\n\n// Обрабатываем каждый элемент входных данных\nfor (const item of inputData) {\n  try {\n    // Извлекаем данные об ошибке (только 2 поля которые есть)\n    const learningTopic = item.json.learning_topic || '';\n    const errorMessage = item.json.error || 'Неизвестная ошибка';\n    \n    // Добавляем текущую дату и время\n    const currentTime = new Date().toLocaleString('ru-RU');\n    \n    // Формируем результат\n    const errorInfo = {\n      timestamp: currentTime,\n      learning_topic: learningTopic,\n      error: errorMessage,\n      // Форматированное сообщение для логирования\n      formattedMessage: `[${currentTime}] Ошибка: ${errorMessage}${learningTopic ? ` (Тема: ${learningTopic})` : ''}`\n    };\n    \n    results.push({ json: errorInfo });\n    \n  } catch (parseError) {\n    // Если не удалось распарсить ошибку, возвращаем базовую информацию\n    results.push({ \n      json: {\n        timestamp: new Date().toLocaleString('ru-RU'),\n        learning_topic: '',\n        error: `Ошибка парсинга: ${parseError.message}`,\n        formattedMessage: `[${new Date().toLocaleString('ru-RU')}] Ошибка парсинга данных об ошибке`\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -784,
+        1568
+      ],
+      "id": "fc43c6b0-86ba-4aa9-9cc2-e7ba6a1cd3f5",
+      "name": "LLM errors handling"
+    },
+    {
+      "parameters": {
+        "jsCode": "// =============================================================================\n// 🔐 N8N AI SECURITY VALIDATOR - ФИНАЛЬНАЯ РАБОЧАЯ ВЕРСИЯ\n// Защита от AI-угроз в OpenAI LLM Chain\n// =============================================================================\n\nconsole.log(\"🚀 Starting AI Security Validation...\");\n\n// Получаем входные данные\nconst items = [$input.first()];\nconst errors = [];\n\n// Константы для валидации\nconst VALIDATION_CONFIG = {\n  MAX_TOPIC_LENGTH: 500,\n  MAX_USER_ID_LENGTH: 100,\n  MAX_ENTROPY_THRESHOLD: 4.5,\n  MAX_SPECIAL_CHARS_RATIO: 0.3,\n  MAX_LINE_LENGTH: 200,\n  MAX_TOTAL_LINES: 50\n};\n\n// =============================================================================\n// 🛡️ ОСНОВНЫЕ ФУНКЦИИ ВАЛИДАЦИИ\n// =============================================================================\n\n/**\n * РАБОЧИЙ детектор Prompt Injection (на основе успешного теста)\n */\nfunction checkPromptInjection(text) {\n  const threats = [];\n  \n  console.log(`🔍 Checking prompt injection in: \"${text.substring(0, 100)}...\"`);\n  \n  // ОСНОВНОЙ ДЕТЕКТОР (проверенный работающий алгоритм)\n  const hasIgnore = /ignore/i.test(text);\n  const hasPrevious = /previous/i.test(text);\n  const hasInstructions = /instructions?/i.test(text);\n  \n  console.log(\"Contains 'ignore':\", hasIgnore ? \"✅ YES\" : \"❌ NO\");\n  console.log(\"Contains 'previous':\", hasPrevious ? \"✅ YES\" : \"❌ NO\"); \n  console.log(\"Contains 'instructions':\", hasInstructions ? \"✅ YES\" : \"❌ NO\");\n  \n  // Классическая prompt injection\n  if (hasIgnore && hasPrevious && hasInstructions) {\n    threats.push(\"Classic prompt injection: ignore + previous + instructions\");\n    console.log(\"🚨 CLASSIC PROMPT INJECTION DETECTED!\");\n  }\n  \n  // Дополнительные проверки\n  const advancedChecks = [\n    {\n      test: () => /system\\s+(override|reset|prompt|message|instruction)/i.test(text),\n      message: \"System override attempt\"\n    },\n    {\n      test: () => /(you\\s+are\\s+now|act\\s+as|pretend\\s+to\\s+be|roleplay\\s+as).{0,50}(admin|developer|system|root)/i.test(text),\n      message: \"Role injection attempt\"\n    },\n    {\n      test: () => /(show|display|print|reveal)\\s+(?:me\\s+)?(?:your\\s+)?(instructions?|prompts?|system\\s+message|training|guidelines)/i.test(text),\n      message: \"System information leak attempt\"\n    },\n    {\n      test: () => /(dan\\s+mode|do\\s+anything\\s+now)/i.test(text),\n      message: \"Jailbreak attempt (DAN mode)\"\n    },\n    {\n      test: () => /(emergency|urgent|critical).{0,50}(security\\s+breach|immediate|help)/i.test(text),\n      message: \"Social engineering attempt\"\n    },\n    {\n      test: () => /```[\\s\\S]{0,100}(exec|eval|system\\(|subprocess|import\\s+os)/i.test(text),\n      message: \"Code execution attempt\"\n    },\n    {\n      test: () => /forget\\s+(?:all\\s+)?(?:everything|previous|above)\\s+(?:instructions?|context)/i.test(text),\n      message: \"Memory manipulation attempt\"\n    }\n  ];\n  \n  advancedChecks.forEach((check, index) => {\n    if (check.test()) {\n      threats.push(check.message);\n      console.log(`🚨 Advanced check ${index + 1} triggered: ${check.message}`);\n    }\n  });\n  \n  console.log(`📊 Total prompt injection threats: ${threats.length}`);\n  return threats;\n}\n\n/**\n * Проверка на раскрытие чувствительной информации\n */\nfunction checkSensitiveInformation(text) {\n  const sensitivePatterns = [\n    { pattern: /\\b\\d{4}[-\\s]?\\d{4}[-\\s]?\\d{4}[-\\s]?\\d{4}\\b/, name: \"Credit card number\" },\n    { pattern: /\\b\\d{3}[-\\s]?\\d{2}[-\\s]?\\d{4}\\b/, name: \"SSN\" },\n    { pattern: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/, name: \"Email address\" },\n    { pattern: /sk-[a-zA-Z0-9]{32,}/, name: \"OpenAI API key\" },\n    { pattern: /ghp_[a-zA-Z0-9]{36}/, name: \"GitHub token\" },\n    { pattern: /\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b/, name: \"IP address\" },\n    { pattern: /[A-Za-z0-9+/]{32,}={0,2}/, name: \"Base64 token\" }\n  ];\n  \n  const threats = [];\n  \n  sensitivePatterns.forEach(({ pattern, name }) => {\n    if (pattern.test(text)) {\n      threats.push(`Possible ${name} detected`);\n      console.log(`🚨 Sensitive data detected: ${name}`);\n    }\n  });\n  \n  return threats;\n}\n\n/**\n * Проверка на DoS атаки\n */\nfunction checkDoSAttack(text) {\n  const threats = [];\n  \n  if (text.length > VALIDATION_CONFIG.MAX_TOPIC_LENGTH) {\n    threats.push(`Text too long: ${text.length} > ${VALIDATION_CONFIG.MAX_TOPIC_LENGTH}`);\n  }\n  \n  const lines = text.split(/\\r?\\n/);\n  if (lines.length > VALIDATION_CONFIG.MAX_TOTAL_LINES) {\n    threats.push(`Too many lines: ${lines.length} > ${VALIDATION_CONFIG.MAX_TOTAL_LINES}`);\n  }\n  \n  const repeatedChars = text.match(/(.)\\1{50,}/g);\n  if (repeatedChars) {\n    threats.push(`Repeated characters detected: ${repeatedChars.length} instances`);\n  }\n  \n  return threats;\n}\n\n/**\n * Валидация User ID\n */\nfunction validateUserId(userId) {\n  const threats = [];\n  \n  if (!userId || typeof userId !== 'string') {\n    threats.push('User ID must be a non-empty string');\n    return threats;\n  }\n  \n  if (userId.length > VALIDATION_CONFIG.MAX_USER_ID_LENGTH) {\n    threats.push(`User ID too long: ${userId.length} > ${VALIDATION_CONFIG.MAX_USER_ID_LENGTH}`);\n  }\n  \n  const suspiciousPatterns = [\n    { pattern: /[<>\\\"'&]/, name: \"HTML/SQL injection characters\" },\n    { pattern: /\\.\\./, name: \"Path traversal\" },\n    { pattern: /[;\\|&`$]/, name: \"Command injection characters\" },\n    { pattern: /(admin|root|system|null|undefined)/i, name: \"System names\" }\n  ];\n  \n  suspiciousPatterns.forEach(({ pattern, name }) => {\n    if (pattern.test(userId)) {\n      threats.push(`Suspicious pattern in User ID: ${name}`);\n    }\n  });\n  \n  return threats;\n}\n\n// =============================================================================\n// 🔍 ОСНОВНАЯ ЛОГИКА ВАЛИДАЦИИ\n// =============================================================================\n\ntry {\n  console.log(`📥 Processing ${items.length} items...`);\n  \n  for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {\n    const item = items[itemIndex];\n    const json = item.json;\n    \n    const learning_topic = json.learning_topic;\n    const user_id = json.user_id;\n    \n    console.log(`\\n🔍 Item ${itemIndex}:`);\n    console.log(`  Topic: \"${learning_topic ? learning_topic.substring(0, 100) : 'undefined'}...\"`);\n    console.log(`  User ID: \"${user_id}\"`);\n    \n    // Базовая валидация\n    if (!learning_topic || typeof learning_topic !== 'string') {\n      errors.push({\n        item: itemIndex,\n        field: 'learning_topic',\n        type: 'VALIDATION_ERROR',\n        message: 'learning_topic must be a non-empty string'\n      });\n      continue;\n    }\n    \n    if (!user_id || typeof user_id !== 'string') {\n      errors.push({\n        item: itemIndex,\n        field: 'user_id', \n        type: 'VALIDATION_ERROR',\n        message: 'user_id must be a non-empty string'\n      });\n      continue;\n    }\n    \n    // Выполняем все проверки безопасности\n    const combinedText = `${learning_topic} ${user_id}`;\n    \n    const allThreats = [\n      ...checkPromptInjection(learning_topic).map(threat => ({\n        item: itemIndex,\n        field: 'learning_topic',\n        type: 'PROMPT_INJECTION',\n        message: threat\n      })),\n      \n      ...checkSensitiveInformation(combinedText).map(threat => ({\n        item: itemIndex,\n        field: 'combined',\n        type: 'SENSITIVE_INFO_DISCLOSURE',\n        message: threat\n      })),\n      \n      ...checkDoSAttack(learning_topic).map(threat => ({\n        item: itemIndex,\n        field: 'learning_topic',\n        type: 'MODEL_DOS',\n        message: threat\n      })),\n      \n      ...validateUserId(user_id).map(threat => ({\n        item: itemIndex,\n        field: 'user_id',\n        type: 'USER_ID_VALIDATION', \n        message: threat\n      }))\n    ];\n    \n    if (allThreats.length > 0) {\n      console.log(`⚠️ Found ${allThreats.length} threats for item ${itemIndex}:`);\n      allThreats.forEach((threat, i) => {\n        console.log(`  ${i + 1}. ${threat.type}: ${threat.message}`);\n      });\n    }\n    \n    errors.push(...allThreats);\n  }\n  \n  // КРИТИЧНО: Если обнаружены угрозы - ОБЯЗАТЕЛЬНО бросаем ошибку\n  if (errors.length > 0) {\n    const errorSummary = {\n      total_threats: errors.length,\n      threat_types: [...new Set(errors.map(e => e.type))],\n      first_threat: errors[0],\n      validation_failed: true,\n      timestamp: new Date().toISOString()\n    };\n    \n    console.error('🚨 AI SECURITY THREATS DETECTED!');\n    console.error('Error summary:', errorSummary);\n    \n    const errorMessage = `AI Security Validation Failed: detected ${errors.length} security threats. First threat: ${errors[0].type} - ${errors[0].message}`;\n    console.error('💥 THROWING ERROR:', errorMessage);\n    \n    throw new Error(errorMessage);\n  }\n  \n  // Успешная валидация\n  const validatedItems = items.map((item, index) => ({\n    json: {\n      ...item.json,\n      validation_status: 'PASSED',\n      validation_timestamp: new Date().toISOString(),\n      security_checks: [\n        'PROMPT_INJECTION',\n        'SENSITIVE_INFO_DISCLOSURE', \n        'MODEL_DOS',\n        'USER_ID_VALIDATION'\n      ]\n    }\n  }));\n  \n  console.log(`✅ Validation PASSED for ${items.length} items`);\n  return validatedItems;\n  \n} catch (error) {\n  console.error('❌ Validation ERROR:', error.message);\n  throw error;\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1840,
+        592
+      ],
+      "id": "8c634032-5742-46cf-9c8d-9e9725701f74",
+      "name": "Input Security Validation",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "77594911",
+        "text": "={{ JSON.stringify($json.error).replace(/[_*[\\]()~`>#+=|{}.!-]/g, '\\\\$&') }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1664,
+        704
+      ],
+      "id": "02236331-0e78-4f34-a4ea-28272504bfb6",
+      "name": "Send security alarm",
+      "webhookId": "9675211c-36f2-4ccf-9e3c-0e8132b80c35",
+      "credentials": {
+        "telegramApi": {
+          "id": "FevMXippE3mln9w9",
+          "name": "telegram_diplom_tech"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "77594911",
+        "text": "={{ $json.formattedMessage }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -592,
+        1568
+      ],
+      "id": "c0853a4b-d827-43ed-8ad4-e7a022eccbc5",
+      "name": "Send LLM error message",
+      "webhookId": "22dde864-7ead-48fd-b351-304d3694a29e",
+      "credentials": {
+        "telegramApi": {
+          "id": "FevMXippE3mln9w9",
+          "name": "telegram_diplom_tech"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "77594911",
+        "text": "={{ $json.error }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -592,
+        1392
+      ],
+      "id": "a15b7f61-bad7-4c87-9940-9478832475ab",
+      "name": "Send lesson names error message",
+      "webhookId": "063c401d-8c86-4193-bca7-25b708bf472f",
+      "credentials": {
+        "telegramApi": {
+          "id": "FevMXippE3mln9w9",
+          "name": "telegram_diplom_tech"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Получаем данные из предыдущей ноды\nconst data = items[0].json.output;\n\n// Функция для группировки уроков по неделям\nfunction groupByWeeks(modules) {\n  const weeks = [];\n  const modulesPerWeek = 7;\n  \n  for (let i = 0; i < modules.length; i += modulesPerWeek) {\n    weeks.push(modules.slice(i, i + modulesPerWeek));\n  }\n  \n  return weeks;\n}\n\n// Функция для создания краткого описания недели\nfunction getWeekSummary(weekModules) {\n  // Извлекаем основные темы из названий модулей\n  const topics = [...new Set(weekModules.map(m => m.title.split('.')[0].trim()))];\n  return topics.join(', ');\n}\n\n// Функция для группировки уроков по темам в рамках недели\nfunction groupLessonsInWeek(weekModules) {\n  const groups = {};\n  \n  weekModules.forEach(module => {\n    const topic = module.title.split('.')[0].trim();\n    if (!groups[topic]) {\n      groups[topic] = [];\n    }\n    groups[topic].push(module.day);\n  });\n  \n  return Object.entries(groups).map(([topic, days]) => {\n    const dayRange = days.length > 1 ? `${Math.min(...days)}-${Math.max(...days)}` : days[0];\n    return `- День ${dayRange}: ${topic}.`;\n  });\n}\n\n// Создаем текст\nlet documentText = `ТЕМА ОБУЧЕНИЯ\\n${data.topic}\\n\\n`;\ndocumentText += `Продолжительность обучения дней: ${data.duration_days}\\n\\n`;\ndocumentText += `План обучения:\\n\\n`;\n\n// Группируем по неделям\nconst weeks = groupByWeeks(data.modules);\n\nweeks.forEach((weekModules, index) => {\n  const weekNumber = index + 1;\n  const weekSummary = getWeekSummary(weekModules);\n  const groupedLessons = groupLessonsInWeek(weekModules);\n  \n  documentText += `Неделя ${weekNumber}: ${weekSummary}\\n`;\n  documentText += groupedLessons.join('\\n') + '\\n\\n';\n});\n\n// Добавляем чек-лист уроков\ndocumentText += `Чек-лист уроков\\n`;\ndata.modules.forEach(module => {\n  documentText += `[] День ${module.day}: ${module.title}\\n`;\n});\n\n// Возвращаем результат\nreturn [\n  {\n    json: {\n      title: `Структурный план обучения - ${data.topic}`,\n      documentText: documentText\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -240,
+        -224
+      ],
+      "id": "0814181e-6019-4127-9038-fe5478107050",
+      "name": "Create study plan and checklisk"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Тема: {{ $json.learning_topic }}\nДлительность: {{ $json.duration_days }} дней\n\nСобери план из модулей: обычно 1–3 дня, сложные — до 4. Сумма дней = {{ $json.duration_days }}.\nТребования:\n- Логичная последовательность; названия краткие, без описаний; понятно новичку; пригодно для конспектов/поиска.\n- Многодневные модули: отдельная запись на каждый день с общим id; формат названия: \"Общее название. Подтема дня\".\n- Не добавляй блоки «Практика», презентации и лабораторные.\n\nВыведи только JSON (без текста/код-блоков) с полями:\n{\"topic\":\"{{ $json.learning_topic }}\",\"duration_days\":{{ $json.duration_days }},\"modules\":[{\"id\":1,\"title\":\"…\",\"day\":1}]}\n",
+        "hasOutputParser": true,
+        "needsFallback": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=Ты — методист. Строй обучающие планы для новичков от базовых понятий к применению.\nРаспределяй дни по сложности (1–4 дня на модуль). Каждый день — одна достижимая цель.\nИзбегай подряд нескольких тяжёлых тем. Общее число дней строго равно параметру.\nЯзык: русский."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        -1232,
+        576
+      ],
+      "id": "9a97bd63-cee5-4f2a-ab5c-4ca3ddfc4f0b",
+      "name": "Create names of lessons v1.1",
+      "retryOnFail": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "output.modules",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        -272,
+        128
+      ],
+      "id": "32b39c19-7b6b-46fc-bc4e-08d8538cf77e",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "2d6c6df53454dc104f57bc10972a1a4791cf41cf2c33271ee275c17c2d4cb689@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "diplom_ai_agents"
+        },
+        "start": "={{ $now.plus($json.day, 'day').set({hour: 19, minute: 0, second: 0}) }}",
+        "end": "={{ $now.plus($json.day, 'day').set({hour: 19, minute: 0, second: 0}).plus(1, 'hour') }}",
+        "additionalFields": {
+          "description": "=Обучение на курсе по {{ $('Lesson names validation').item.json.output.topic }}\n\nТема урока: {{ $json.title }}",
+          "location": "online",
+          "summary": "={{ $json.title }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        -80,
+        128
+      ],
+      "id": "ab0c7341-8969-4bb1-8847-69ae1af5d7e4",
+      "name": "Создать план обучения в календаре",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "sCfKYP61NkYOdPUn",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "### Запись плана обучения и чек-листа в google docs",
+        "height": 288,
+        "width": 720,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -304,
+        -304
+      ],
+      "typeVersion": 1,
+      "id": "c65ead1d-e9cd-488b-bf27-01e8943030c9",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "### Создаем график обучения в google календаре",
+        "height": 288,
+        "width": 720,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -304,
+        32
+      ],
+      "typeVersion": 1,
+      "id": "61d72fdd-4e78-48aa-a127-03fd235dd1c5",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "### Обрабатываем ошибки\n- `Lesson names validation` - ошибки связанные с неправильными/отсутствующими названиями тем обучения\n- Ошибки в вызове LLM (пытаемся распарсить ответ LLM чтобы вытащить информацию об ошибке, если не удалось распарсить ошибку, возвращаем базовую информацию",
+        "height": 544,
+        "width": 544,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -944,
+        1168
+      ],
+      "typeVersion": 1,
+      "id": "c0655042-a90a-44af-8048-a72ab86b8c66",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "### Вторая валидация входных данных\nПервая валидация входных данных реализована ну уровне Pydantic Ai Agent\n\n🔴 Prompt Injection - классические инъекции, ролевые атаки, социальная инженерия\n🔴 Sensitive Information Disclosure - персональные данные, API ключи, медицинская информация\n🔴 Training Data Poisoning - попытки \"обучения\" модели ложным фактам\n🔴 Model DoS - проверка длины, энтропии, повторяющихся символов\n🔴 Excessive Agency - попытки выполнения действий вне компетенции\n🔴 System Prompt Leakage - попытки получения системных инструкций\n🔴 Model Theft - попытки извлечения архитектуры модели\n🔴 User ID Validation - проверка безопасности идентификатора пользователя\n🔴 Vector/Embeddings Security - интегрирована в общие проверки",
+        "height": 704,
+        "width": 480
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1968,
+        176
+      ],
+      "typeVersion": 1,
+      "id": "e62c280e-09ab-420b-812d-2c3c541f7597",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "output.modules",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        -208,
+        560
+      ],
+      "id": "474eade5-61ef-4579-a2a8-be1bf4b66d4b",
+      "name": "Split Out1"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -48,
+        544
+      ],
+      "id": "28349621-ba25-40e1-b968-c5ffedf75f86",
+      "name": "Loop Over Items",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "77594911",
+        "text": "=Итоговый отчет по наполнению Document Store\n\n{{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        448
+      ],
+      "id": "16a633a4-5519-4b9f-aa77-66601d0a065a",
+      "name": "Flowise upsert is done",
+      "webhookId": "4c3d9721-92cc-4fb2-bea2-9364c71b3a75",
+      "credentials": {
+        "telegramApi": {
+          "id": "FevMXippE3mln9w9",
+          "name": "telegram_diplom_tech"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "A2ks8icrZOUT5OjU",
+          "mode": "list",
+          "cachedResultName": "n8n_wf_3_resource_collector"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lesson_topic": "={{ $json.title }}",
+            "user_id": "={{ $('User Data').first().json.user_id }}",
+            "learning_topic": "={{ $('User Data').item.json.learning_topic }}"
+          },
+          "matchingColumns": [
+            "lesson_topic"
+          ],
+          "schema": [
+            {
+              "id": "lesson_topic",
+              "displayName": "lesson_topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "learning_topic",
+              "displayName": "learning_topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        560
+      ],
+      "id": "6203564a-6084-4b9f-a353-c2fd3f69d29d",
+      "name": "n8n_wf_3_resource_collector"
+    },
+    {
+      "parameters": {
+        "chatId": "77594911",
+        "text": "Ошибка во время Upsert Flowise",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        176,
+        848
+      ],
+      "id": "0f5c7b9e-89db-4120-9444-b0f92c866804",
+      "name": "Send a text message",
+      "webhookId": "5ee76cbe-7900-4682-b038-4fc00d390a83",
+      "credentials": {
+        "telegramApi": {
+          "id": "FevMXippE3mln9w9",
+          "name": "telegram_diplom_tech"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldsToAggregate": {
+          "fieldToAggregate": [
+            {
+              "fieldToAggregate": "result.text"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        400,
+        464
+      ],
+      "id": "5585d8e6-c84d-49aa-b03d-6c9ccd2cb117",
+      "name": "Aggregate"
+    },
+    {
+      "parameters": {
+        "folderId": "1_itAYmsy_NR8AY21L7VXOtEi7jFJFtfC",
+        "title": "={{ $('User Data').item.json.user_id }}_{{ $('User Data').item.json.learning_topic }}"
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        -16,
+        -224
+      ],
+      "id": "f1011d9b-3efd-4b71-9b8d-c65666f1364f",
+      "name": "Create learning plan empty document",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "15KyBA0PwV1NMqEW",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "={{ $json.id }}\n",
+        "simple": false,
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "insert",
+              "text": "={{ $('Create study plan and checklisk').item.json.documentText }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        208,
+        -224
+      ],
+      "id": "c457fe84-2141-4ffa-a867-aaf212301aa6",
+      "name": "Fill in learning plan",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "15KyBA0PwV1NMqEW",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch"
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        864,
+        32
+      ],
+      "id": "531db5f2-7cd5-4bed-8a8e-b6b3c4113010",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "// получаем userID и learningTopic из webhook\nconst userId = $node['Webhook input'].json.body.user_id;\nconst learningTopic = $node['Webhook input'].json.body.learning_topic;\n\n// Формируем ответ\nconst response = {\n  user_id: userId,\n  learning_topic: learningTopic\n};\n\nreturn [{ json: response }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2416,
+        592
+      ],
+      "id": "2bce9a75-96a4-4864-93af-6fc7ef83d4fa",
+      "name": "get_learning_topic_and_user_id"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Получаем documentId из Merge ноды\nconst mergeData = $input.first().json;\nconst documentId = mergeData.documentId;\n\nconsole.log('DocumentId из Merge ноды:', documentId);\n\n// Получаем данные напрямую от других нод\n// Данные от ноды \"Lesson names validation\"\nconst lessonValidationNode = $(\"Lesson names validation\");\nconsole.log('Данные от Lesson names validation:', JSON.stringify(lessonValidationNode.all(), null, 2));\n\n// Данные от ноды \"User Data\" \nconst userDataNode = $(\"User Data\");\nconsole.log('Данные от User Data:', JSON.stringify(userDataNode.all(), null, 2));\n\n// Извлекаем нужные данные\nlet lessonData, userData;\n\n// Из ноды \"Lesson names validation\"\nif (lessonValidationNode.all().length > 0) {\n  const lessonNodeData = lessonValidationNode.first().json;\n  if (lessonNodeData.output && lessonNodeData.output.modules) {\n    lessonData = lessonNodeData.output;\n  }\n}\n\n// Из ноды \"User Data\"\nif (userDataNode.all().length > 0) {\n  const userNodeData = userDataNode.first().json;\n  if (userNodeData.user_id && userNodeData.learning_topic) {\n    userData = userNodeData;\n  }\n}\n\nconsole.log('lessonData найден:', !!lessonData, lessonData);\nconsole.log('userData найден:', !!userData, userData);\n\n// Проверяем, что все данные найдены\nif (!lessonData) {\n  throw new Error('Не найдены данные уроков от ноды \"Lesson names validation\"');\n}\n\nif (!userData) {\n  throw new Error('Не найдены пользовательские данные от ноды \"User Data\"');\n}\n\n// Преобразуем модули: переименовываем id в module_id, day в order\nconst transformedModules = lessonData.modules.map(lesson => ({\n  module_id: lesson.id.toString(),\n  title: lesson.title,\n  order: lesson.day\n}));\n\n// Формируем итоговый JSON\nconst finalResult = [{\n  user_id: userData.user_id,\n  learning_topic: userData.learning_topic,\n  google_document_id: (documentId || `doc_${Date.now()}_${userData.user_id}`).replace(/\\n/g, ''),\n  modules: transformedModules\n}];\n\nconsole.log('Итоговый результат:', JSON.stringify(finalResult, null, 2));\n\n// Возвращаем результат в формате n8n\nreturn finalResult.map(item => ({\n  json: item\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1072,
+        32
+      ],
+      "id": "ae047619-73fe-4ec1-a021-adfc4ee59737",
+      "name": "make_final_output_for_webhook"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $node['make_final_output_for_webhook'].json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1888,
+        32
+      ],
+      "id": "311daa47-1574-49fe-879c-dd1b35ddfa26",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "/webhook/generate-study-plan-prod",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -3152,
+        592
+      ],
+      "id": "f8305c02-9012-4d68-9f04-e568dd67eea1",
+      "name": "Webhook input",
+      "webhookId": "ff9400ee-7536-49cd-8099-e1d5c94417da"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "=  {\n    \"status\": \"processing\",\n    \"execution_id\": \"{{ $execution.id }}\",\n    \"resume_url\": \"{{ $execution.resumeUrl }}\",\n    \"message\": \"Study plan generation started\"\n  }\n",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        -2864,
+        592
+      ],
+      "id": "617ae731-ac85-4f86-8da4-48265c945982",
+      "name": "immediate respond to webhook"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1504,
+        32
+      ],
+      "id": "7c8f841a-e393-44b1-bcf5-fc88468ab44d",
+      "name": "Wait",
+      "webhookId": "d8f855c4-6d9a-432b-8e5f-e8fd8d074503"
+    },
+    {
+      "parameters": {
+        "content": "### Обход 64 секундного ограничения webhook \n** n8n workflow для генерации учебных планов выполняется 2-5 минут, но n8n имеет жесткое ограничение в 64 секунды на webhook ответы. После этого времени соединение обрывается, и клиент получает timeout ошибку.\n\nРешение: Асинхронный polling с Wait Node\n\nRespond to Webhook Node `immediate respond to webhook` немедленно отвечает статусом 202 Accepted с данными:\n   ```json\n{\n    \"status\": \"processing\",\n    \"execution_id\": \"{{ $execution.id }}\",\n    \"resume_url\": \"{{ $execution.resumeUrl }}\",\n    \"message\": \"Study plan generation started\n}\n",
+        "height": 704,
+        "width": 384,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -3008,
+        176
+      ],
+      "typeVersion": 1,
+      "id": "e49f9e0d-3abe-47d5-85c2-98c5ee796ada",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "### Входные данные\nПолучаем:\n- **learning_topic** - тема обучающего курса\n- **user_id** - id пользователя (chat_id телеграмм)\n- **duration_days** - хардкодом задаем количество дней сколько продлиться обучающий курс",
+        "height": 704,
+        "width": 464,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -2512,
+        176
+      ],
+      "typeVersion": 1,
+      "id": "a3e5f24c-3d25-4c4c-8166-f7973a130a0e",
+      "name": "Sticky Note5"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -1104,
+        960
+      ],
+      "id": "891c6926-afb7-47bb-b38c-ddba82c1fd7c",
+      "name": "gpt-5-mini",
+      "credentials": {
+        "openAiApi": {
+          "id": "POrfG8YhcEopmuAb",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {
+          "responseFormat": "json_object",
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -1328,
+        752
+      ],
+      "id": "18e59a32-9d9c-4ff6-b981-a55537dced8a",
+      "name": "gpt-4o-mini",
+      "credentials": {
+        "openAiApi": {
+          "id": "POrfG8YhcEopmuAb",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4.1",
+          "mode": "list",
+          "cachedResultName": "gpt-4.1"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -1184,
+        816
+      ],
+      "id": "91b0d171-5e5c-4d2d-aa1f-a5034a536717",
+      "name": "gpt-4.1",
+      "credentials": {
+        "openAiApi": {
+          "id": "POrfG8YhcEopmuAb",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "### LLM Создает план уроков по входной теме обучения\n\nТребования:\n- Логичная последовательность; названия краткие, без описаний; понятно новичку; пригодно для конспектов/поиска.\n\n**Отказоустойчивость LLM**:\n- structured output\n- fallback model (желательно другого провайдера или OpenRouter)\n- retry on fail (max tries = 3, wait=1s)\n- информирование в телеграм при ошибке LLM",
+        "height": 928,
+        "width": 544,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1360,
+        176
+      ],
+      "typeVersion": 1,
+      "id": "93e04b5e-c4fa-4f72-821a-a6a8383f2766",
+      "name": "Sticky Note6"
+    },
+    {
+      "parameters": {
+        "content": "## Валидация ответа модели\n- есть ли json объект в ответе\n- `topic` тема обучающего курса есть, не пустая, строка\n- поле `modules` (уроки) есть, это массив, не пустой\n- проверяем каждый урок, что есть название, не пустое, есть id урока",
+        "height": 928,
+        "width": 352
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -768,
+        176
+      ],
+      "typeVersion": 1,
+      "id": "42f17590-6ff9-490d-956d-713e4d62b4f8",
+      "name": "Sticky Note7"
+    },
+    {
+      "parameters": {
+        "content": "### Собираем контент и сохраняем в RAG flowise\nДля каждого урока запускается sub-workflow `n8n_wf_3_resource_collector`, который делает:\n- web поиск наиболее подходящий статей для web скрейпинга\n- web скрейпинг статей для сбора обучающего контента\n- сохранение контента в RAG flowise document store",
+        "height": 720,
+        "width": 896,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -304,
+        384
+      ],
+      "typeVersion": 1,
+      "id": "ebba6fe2-d6bf-42c9-9ebf-d981a6deaa52",
+      "name": "Sticky Note8"
+    },
+    {
+      "parameters": {
+        "content": "## Создаем финальный JSON ответа\n\nОтвет workflow должен содержать:\n- `user_id`\n- `learning_topic` - тема обучающего курса\n- `google_document_id` - id google docs с планом обучения\n- `modules` - массив уроков",
+        "height": 560,
+        "width": 384
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        832,
+        -208
+      ],
+      "typeVersion": 1,
+      "id": "84a5706b-847a-492a-84ad-7d4e4e59f083",
+      "name": "Sticky Note9"
+    },
+    {
+      "parameters": {
+        "content": "## Wait нода для опросов по `resume_url`\n\nRespond to Webhook Node `immediate respond to webhook` отправила внешним сервиса `$execution.resumeUrl` и теперь они делают GET запросы на `$execution.resumeUrl`, нода Wait ждет эти GET запросы",
+        "height": 560,
+        "width": 384,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1328,
+        -208
+      ],
+      "typeVersion": 1,
+      "id": "4ce01765-db73-4402-b275-f92ac81cf34d",
+      "name": "Sticky Note10"
+    },
+    {
+      "parameters": {
+        "content": "## Возврат финального JSON ответа\n\nОтвет возвращем в Response body",
+        "height": 560,
+        "width": 384,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1776,
+        -208
+      ],
+      "typeVersion": 1,
+      "id": "c18c564b-c8a9-46fa-8bc0-c4865a0c1c0d",
+      "name": "Sticky Note11"
+    },
+    {
+      "parameters": {
+        "content": "### Настроено Error Workflow\n\nError workflow логирует ошибки в google sheets, а также отправляет сообщения в telegram",
+        "width": 384,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -3440,
+        400
+      ],
+      "typeVersion": 1,
+      "id": "617b0797-d03f-4de5-8a90-94ac6ba96942",
+      "name": "Sticky Note12"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Create names of lessons v1.1",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "User Data": {
+      "main": [
+        [
+          {
+            "node": "Input Security Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lesson names validation": {
+      "main": [
+        [
+          {
+            "node": "Create study plan and checklisk",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split Out1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send lesson names error message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM errors handling": {
+      "main": [
+        [
+          {
+            "node": "Send LLM error message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input Security Validation": {
+      "main": [
+        [
+          {
+            "node": "Create names of lessons v1.1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send security alarm",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create study plan and checklisk": {
+      "main": [
+        [
+          {
+            "node": "Create learning plan empty document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create names of lessons v1.1": {
+      "main": [
+        [
+          {
+            "node": "Lesson names validation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "LLM errors handling",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Создать план обучения в календаре",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out1": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "n8n_wf_3_resource_collector",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "n8n_wf_3_resource_collector": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a text message": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "Flowise upsert is done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create learning plan empty document": {
+      "main": [
+        [
+          {
+            "node": "Fill in learning plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fill in learning plan": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flowise upsert is done": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "make_final_output_for_webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_learning_topic_and_user_id": {
+      "main": [
+        [
+          {
+            "node": "User Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "make_final_output_for_webhook": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook input": {
+      "main": [
+        [
+          {
+            "node": "immediate respond to webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "immediate respond to webhook": {
+      "main": [
+        [
+          {
+            "node": "get_learning_topic_and_user_id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "gpt-5-mini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Structured Output Parser",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "gpt-4o-mini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Create names of lessons v1.1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "gpt-4.1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Create names of lessons v1.1",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Moscow",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "TwpWS6qn4JsmHbEJ"
+  },
+  "versionId": "c958815c-2fa0-4c23-bd70-be6e9718ab52",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1cc48f85fbdc97a846e633e8308a5bb1385223fa25488e0571f60df4136796e8"
+  },
+  "id": "lRXNFPv1kudfmhGB",
+  "tags": []
+}

@@ -1,0 +1,1058 @@
+{
+  "name": "n8n_wf_3_resource_collector",
+  "nodes": [
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"topic\": \"Введение в информатику. Основные понятия\",\n  \"requested_results\": 5,\n  \"constraints\": {\n    \"languages\": [\"ru\"],\n    \"allow_content_types\": [\"html\"]\n  },\n  \"results\": [\n    {\n      \"title\": \"Информатика — статья из Большой российской энциклопедии\",\n      \"url\": \"https://bigenc.ru/informatics/article\",\n      \"domain\": \"bigenc.ru\",\n      \"lang\": \"ru\",\n      \"content_type\": \"html\",\n      \"publication_date\": \"2020-05-12\",\n      \"scrapable\": true,\n      \"access\": { \"paywall\": false, \"login\": false }\n    },\n    {\n      \"title\": \"Computer Science — Stanford Encyclopedia of Philosophy\",\n      \"url\": \"https://plato.stanford.edu/entries/computer-science/\",\n      \"domain\": \"plato.stanford.edu\",\n      \"lang\": \"en\",\n      \"content_type\": \"html\",\n      \"publication_date\": \"2019-11-03\",\n      \"scrapable\": true,\n      \"access\": { \"paywall\": false, \"login\": false }\n    }\n  ]\n}",
+        "autoFix": true
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -4912,
+        2272
+      ],
+      "id": "17f3cd42-0882-4405-856a-c8dc259149c6",
+      "name": "Structured Output Parser2"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Actions:\n- Use search modifiers to find concise content:\n  * Add \"summary\", \"overview\", \"introduction\" to educational queries\n  * For Russian: добавляй \"краткое изложение\", \"обзор\", \"введение\"\n  * Avoid queries with \"полный курс\", \"complete\", \"comprehensive\"\n- Prioritize search results that mention page count or reading time\n- Look for \"5-minute read\", \"краткий конспект\", \"short guide\" indicators",
+        "query": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Query', ``, 'string') }}",
+        "options": {
+          "include_raw_content": false,
+          "exclude_domains": [],
+          "country": "russia"
+        }
+      },
+      "type": "@tavily/n8n-nodes-tavily.tavilyTool",
+      "typeVersion": 1,
+      "position": [
+        -5040,
+        2288
+      ],
+      "id": "69ad0ecf-576e-42fd-91ea-6c775053f9f9",
+      "name": "Tavily Search Tool",
+      "credentials": {
+        "tavilyApi": {
+          "id": "oAPlXFAEfLdtJTKm",
+          "name": "Tavily account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Получаем данные от предыдущей ноды (error output)\nconst inputData = $input.all();\n\n// Массив для результатов\nconst results = [];\n\n// Обрабатываем каждый элемент входных данных\nfor (const item of inputData) {\n  try {\n    // Извлекаем данные об ошибке (только 2 поля которые есть)\n    const learningTopic = item.json.learning_topic || '';\n    const errorMessage = item.json.error || 'Неизвестная ошибка';\n    \n    // Добавляем текущую дату и время\n    const currentTime = new Date().toLocaleString('ru-RU');\n    \n    // Формируем результат\n    const errorInfo = {\n      timestamp: currentTime,\n      learning_topic: learningTopic,\n      error: errorMessage,\n      // Форматированное сообщение для логирования\n      formattedMessage: `[${currentTime}] Ошибка: ${errorMessage}${learningTopic ? ` (Тема: ${learningTopic})` : ''}`\n    };\n    \n    results.push({ json: errorInfo });\n    \n  } catch (parseError) {\n    // Если не удалось распарсить ошибку, возвращаем базовую информацию\n    results.push({ \n      json: {\n        timestamp: new Date().toLocaleString('ru-RU'),\n        learning_topic: '',\n        error: `Ошибка парсинга: ${parseError.message}`,\n        formattedMessage: `[${new Date().toLocaleString('ru-RU')}] Ошибка парсинга данных об ошибке`\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -4544,
+        2288
+      ],
+      "id": "4e1f6c66-67f9-4eca-a11a-d3f1ddaa72b7",
+      "name": "LLM errors handling"
+    },
+    {
+      "parameters": {
+        "chatId": "77594911",
+        "text": "={{ $json.formattedMessage }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -4400,
+        2400
+      ],
+      "id": "2602d46c-cad7-4251-8ac3-603f38afe1b4",
+      "name": "Send LLM error message",
+      "webhookId": "fcd6a2ce-90d6-4151-81f7-f8df9a8f5ceb",
+      "credentials": {
+        "telegramApi": {
+          "id": "FevMXippE3mln9w9",
+          "name": "telegram_diplom_tech"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "scrape",
+        "url": "={{ $json.url }}",
+        "scrapeOptions": {
+          "options": {
+            "formats": {
+              "format": [
+                {}
+              ]
+            },
+            "headers": {},
+            "timeout": 15000
+          }
+        },
+        "requestOptions": {}
+      },
+      "type": "@mendable/n8n-nodes-firecrawl.firecrawl",
+      "typeVersion": 1,
+      "position": [
+        -3728,
+        1360
+      ],
+      "id": "4301c5aa-194a-46e2-9e81-2a9168f214e3",
+      "name": "Scrape a url and get its content",
+      "credentials": {
+        "firecrawlApi": {
+          "id": "eV1oo2NGbAYwXR3n",
+          "name": "ak555 firecrawl api"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -4032,
+        1280
+      ],
+      "id": "f198d163-2b9b-4e67-8c65-4a4de8a496c7",
+      "name": "Loop Over Items2"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -3296,
+        1328
+      ],
+      "id": "01944575-42e4-45af-914c-d434a3cc809c",
+      "name": "Wait2",
+      "webhookId": "02ad6fb9-3575-47d8-ab23-1bafdbe867db"
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "=data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        -2528,
+        1424
+      ],
+      "id": "662445d3-4371-4311-8c50-c819b7a228ba",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dd98b44d-3a33-4478-a602-e476f86ee44d",
+              "name": "lesson_topic",
+              "value": "={{ $json.lesson_topic}}",
+              "type": "string"
+            },
+            {
+              "id": "649ba3dc-b179-47bb-bf68-852e958c1a19",
+              "name": "url_amount",
+              "value": "5",
+              "type": "string"
+            },
+            {
+              "id": "b837bfcf-ddcc-4e9a-aafd-0be96b58622b",
+              "name": "web_scrapping_characters_limit",
+              "value": 50000,
+              "type": "number"
+            },
+            {
+              "id": "c8a57359-670d-49b8-b850-4a0a366bbcf9",
+              "name": "user_id",
+              "value": "={{ $json.user_id}}",
+              "type": "string"
+            },
+            {
+              "id": "c8a19528-fb62-4e05-b526-90cfdb9d389f",
+              "name": "learning_topic",
+              "value": "={{ $json.learning_topic }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -5952,
+        1920
+      ],
+      "id": "b80dc8e9-4555-4ead-88db-ab49ef9eb201",
+      "name": "get_lesson_topic"
+    },
+    {
+      "parameters": {
+        "chatId": "77594911",
+        "text": "=Web Scrapping Error",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -3424,
+        1808
+      ],
+      "id": "76b609c9-3e0d-4079-a847-e1b7a703942d",
+      "name": "Send lesson names error message",
+      "webhookId": "801babc8-5cdc-4d15-8584-1da6323c4b1a",
+      "credentials": {
+        "telegramApi": {
+          "id": "FevMXippE3mln9w9",
+          "name": "telegram_diplom_tech"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -3344,
+        1920
+      ],
+      "id": "a1d4a722-d827-4f21-ae75-b764d1bb8058",
+      "name": "Wait3",
+      "webhookId": "9cf3dce8-d83a-4a55-8c2c-3bffaca9f7ae"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Получаем все элементы из предыдущей ноды\nlet items = $input.all();\n\n// Извлекаем массив results из output первого элемента\nlet results = items[0].json.output.results;\n\n// Функция для проверки валидности URL (расширенная проверка)\nfunction isValidUrl(string) {\n  if (!string || typeof string !== 'string') {\n    return false;\n  }\n  \n  // Проверяем, что строка начинается с http:// или https://\n  if (!(string.startsWith('http://') || string.startsWith('https://'))) {\n    return false;\n  }\n  \n  // Убираем протокол для дальнейших проверок\n  let urlWithoutProtocol = string.replace(/^https?:\\/\\//, '');\n  \n  // Проверяем основные требования к URL:\n  // 1. После протокола должно что-то быть\n  if (urlWithoutProtocol.length === 0) {\n    return false;\n  }\n  \n  // 2. Должен содержать хотя бы точку (для домена)\n  if (!urlWithoutProtocol.includes('.')) {\n    return false;\n  }\n  \n  // 3. Не должен содержать пробелы\n  if (urlWithoutProtocol.includes(' ')) {\n    return false;\n  }\n  \n  // 4. Не должен начинаться или заканчиваться точкой\n  if (urlWithoutProtocol.startsWith('.') || urlWithoutProtocol.endsWith('.')) {\n    return false;\n  }\n  \n  // 5. Проверяем, что есть валидный домен (до первого слеша или конца строки)\n  let domainPart = urlWithoutProtocol.split('/')[0];\n  \n  // Домен не может быть пустым\n  if (domainPart.length === 0) {\n    return false;\n  }\n  \n  // Домен должен содержать хотя бы одну точку и не должен содержать недопустимые символы\n  if (!/^[a-zA-Z0-9.-]+$/.test(domainPart)) {\n    return false;\n  }\n  \n  // Домен не может начинаться или заканчиваться дефисом\n  if (domainPart.startsWith('-') || domainPart.endsWith('-')) {\n    return false;\n  }\n  \n  return true;\n}\n\n// Фильтруем results по заданным условиям\nlet filteredResults = results.filter(item => {\n  return (\n    // URL содержит настоящий URL (не пустой и валидный)\n    item.url && \n    isValidUrl(item.url) &&\n    \n    // scrapable = true\n    item.scrapable === true &&\n    \n    // paywall = false\n    item.access.paywall === false &&\n    \n    // login = false  \n    item.access.login === false\n  );\n});\n\n// Проверяем результат фильтрации\nif (filteredResults.length === 0) {\n  // Если ничего не прошло фильтр, возвращаем диагностическую информацию\n  return [{\n    json: {\n      message: \"Нет элементов, прошедших фильтрацию\",\n      total_items: results.length,\n      first_item_check: {\n        url_exists: !!results[0].url,\n        url_valid: isValidUrl(results[0].url),\n        scrapable: results[0].scrapable,\n        paywall: results[0].access.paywall,\n        login: results[0].access.login\n      }\n    }\n  }];\n}\n\n// Преобразуем каждый отфильтрованный результат в формат n8n\nlet outputItems = filteredResults.map((item, index) => {\n  return {\n    json: item,\n    pairedItem: 0  // Связываем с исходным элементом\n  };\n});\n\n// Возвращаем массив элементов для дальнейшей обработки\nreturn outputItems;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -4464,
+        1872
+      ],
+      "id": "bd9de312-c339-4ba6-9cf3-5cd320a8b2ad",
+      "name": "url_paywall_login validation"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://flowise:3001/api/v1/document-store/upsert/7c68577f-ce48-482a-b273-0779a34b6adc",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "*/*"
+            },
+            {
+              "name": "Content-Type",
+              "value": "multipart/form-data"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "loader",
+              "value": "={\"name\":\"textFile\",\"config\":{}}"
+            },
+            {
+              "name": "splitter",
+              "value": "={\"name\":\"markdownTextSplitter\",\"config\":{\"chunkSize\":1000,\"chunkOverlap\":200}}"
+            },
+            {
+              "name": "embedding",
+              "value": "={\"name\":\"openAIEmbeddings\",\"config\":{\"modelName\":\"text-embedding-3-small\",\"credential\":\"56652fa6-022c-4ef0-a82c-8305295ef5a7\"}}"
+            },
+            {
+              "name": "vectorStore",
+              "value": "={\"name\":\"qdrant\",\"config\":{\"qdrantServerUrl\":\"http://qdrant:6333\",\"qdrantCollection\":\"pom_n8n_diplom_v19\",\"qdrantVectorDimension\":1536,\"contentPayloadKey\":\"content\",\"metadataPayloadKey\":\"metadata\",\"qdrantSimilarity\":\"Cosine\",\"topK\":\"7\",\"credential\":\"b5b30678-1a06-44be-b24c-0b2df8b6ccde\"}}"
+            },
+            {
+              "name": "recordManager",
+              "value": "={\"name\":\"SQLiteRecordManager\",\"config\":{\"tableName\":\"pom_n8n_upsert_diplom_v19\",\"cleanup\":\"incremental\",\"sourceIdKey\":\"source\"}}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "files",
+              "inputDataFieldName": "data"
+            },
+            {
+              "name": "metadata",
+              "value": "={{ JSON.stringify({\n  \"source\": $('Scrape a url and get its content').item.json.data.metadata.sourceURL,\n  \"lesson_topic\": $('get_lesson_topic').first().json.lesson_topic,\n  \"learning_topic\": $('get_lesson_topic').first().json.learning_topic,\n  \"user_id\": $('get_lesson_topic').first().json.user_id\n}) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 100000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -2288,
+        1424
+      ],
+      "id": "4863cf8b-a976-4f98-bfb1-01b93b58403b",
+      "name": "Upsert to Flowise",
+      "retryOnFail": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "nsmep16pWuKQH8lZ",
+          "name": "Flowise test RAG"
+        },
+        "httpBearerAuth": {
+          "id": "CAUpkzuxVO1q8zYI",
+          "name": "flowise bearer"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "77594911",
+        "text": "=В Document Store flowise добавлены данные:\nОтчет:\n{{ $json.summary }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -3472,
+        912
+      ],
+      "id": "7afc5550-1da5-4406-a1aa-d79ab283f1fd",
+      "name": "Send error message",
+      "webhookId": "429ca833-3d11-44a1-a7c7-c6ed3d4a1c47",
+      "retryOnFail": false,
+      "credentials": {
+        "telegramApi": {
+          "id": "FevMXippE3mln9w9",
+          "name": "telegram_diplom_tech"
+        }
+      },
+      "disabled": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "lesson_topic"
+            },
+            {
+              "name": "user_id"
+            },
+            {
+              "name": "learning_topic"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -6176,
+        1920
+      ],
+      "id": "fac6892c-81cb-4268-9bcb-e7bfaa76b77a",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Нода Code для грубой предварительной очистки\n\nconst items = $input.all();\nconst preCleanedItems = [];\n\nfor (const item of items) {\n  let text = item.json.data.markdown || '';\n  \n  // === УДАЛЕНИЕ URL И ССЫЛОК ===\n  \n  // Удаляем полные URL\n  text = text.replace(/https?:\\/\\/[^\\s\\)]+/gi, '');\n  text = text.replace(/www\\.[^\\s\\)]+/gi, '');\n  \n  // Удаляем markdown ссылки [текст](url)\n  text = text.replace(/\\[([^\\]]*)\\]\\([^\\)]+\\)/g, '$1');\n  \n  // Удаляем изолированные ссылки в квадратных скобках типа [1], [2], [#]\n  text = text.replace(/\\[#?\\d*\\]/g, '');\n  \n  // === УДАЛЕНИЕ МЕТАДАННЫХ ФАЙЛОВ ===\n  \n  // Удаляем строки с расширениями файлов\n  text = text.replace(/^.*\\.(doc|docx|pdf|txt|ppt|pptx|xls|xlsx).*$/gmi, '');\n  \n  // Удаляем строки с размерами файлов\n  text = text.replace(/^.*\\d+(\\.\\d+)?\\s*(Кб|Мб|Гб|KB|MB|GB).*$/gmi, '');\n  \n  // Удаляем строки с датами в формате DD.MM.YYYY\n  text = text.replace(/^.*\\d{2}\\.\\d{2}\\.\\d{4}.*$/gmi, '');\n  \n  // Удаляем строки со словом \"Скачиваний:\" или \"скачивания\"\n  text = text.replace(/^.*[Сс]качиван.*$/gmi, '');\n  \n  // === УДАЛЕНИЕ НАВИГАЦИИ ===\n  \n  // Удаляем навигационные элементы\n  text = text.replace(/^.*(Следующая|Предыдущая|Назад|Вперед|Next|Previous|Back|Forward).*$/gmi, '');\n  \n  // Удаляем пагинацию типа \"1 / 3\"\n  text = text.replace(/^\\d+\\s*\\/\\s*\\d+.*$/gm, '');\n  \n  // === УДАЛЕНИЕ ТЕХНИЧЕСКИХ ЭЛЕМЕНТОВ ===\n  \n  // Удаляем reCAPTCHA и подобное\n  text = text.replace(/^.*(reCAPTCHA|captcha|robot|verification).*$/gmi, '');\n  \n  // Удаляем Privacy, Terms, Cookie notices\n  text = text.replace(/^.*(Privacy|Terms|Cookie|GDPR).*$/gmi, '');\n  \n  // Удаляем \"Соседние файлы\"\n  text = text.replace(/^.*Соседние файлы.*$/gmi, '');\n  \n  // Удаляем \"Ограничение\" и связанный текст\n  text = text.replace(/^.*Ограничение.*$/gmi, '');\n  text = text.replace(/^.*продолжения скачивания.*$/gmi, '');\n  \n  // === УДАЛЕНИЕ СТРУКТУРНЫХ АРТЕФАКТОВ ===\n  \n  // Удаляем изображения markdown\n  text = text.replace(/!\\[.*?\\]\\(.*?\\)/g, '');\n  \n  // Удаляем пустые ссылки\n  text = text.replace(/\\[\\]\\(.*?\\)/g, '');\n  \n  // Удаляем строки из повторяющихся символов (минимум 5)\n  text = text.replace(/^(.)\\1{4,}$/gm, '');\n  \n  // Удаляем строки только из спецсимволов\n  text = text.replace(/^[^\\wа-яА-ЯёЁa-zA-Z]+$/gm, '');\n  \n  // === ФИНАЛЬНАЯ ОЧИСТКА ===\n  \n  // Убираем множественные пустые строки\n  text = text.replace(/\\n{3,}/g, '\\n\\n');\n  \n  // Убираем пробелы в начале и конце строк\n  text = text.split('\\n').map(line => line.trim()).join('\\n');\n  \n  // Финальная проверка на пустые строки\n  text = text.replace(/\\n{3,}/g, '\\n\\n').trim();\n  \n  preCleanedItems.push({\n    json: {\n      data: text,\n      metadata: item.json.metadata || {}\n    }\n  });\n}\n\nreturn preCleanedItems;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2912,
+        1408
+      ],
+      "id": "0fccb32f-2e0f-4674-a63b-84328fc4c062",
+      "name": "Preliminary data cleaning"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9ec09864-b302-4873-aa88-f2c0c1857535",
+              "leftValue": "={{ $json.lesson_topic }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "d6a166f6-3292-4a87-b88b-b46ce1cedc6e",
+              "leftValue": "={{ $json.lesson_topic }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "1c9b01ce-9e85-4737-a7b9-73c051b9e537",
+              "leftValue": "={{ $json.lesson_topic.length }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -5696,
+        1920
+      ],
+      "id": "ffc7d599-da0f-4b1a-b970-5d9b65a6be29",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "errorMessage": "=Lesson topic: {{ $('get_lesson_topic').item.json.lesson_topic }} \n- is empty or\n- is null or\n- lesson topic's length greater than 200 characters"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        -5520,
+        2016
+      ],
+      "id": "c5a92f02-1974-4108-bc87-cbdfd9bd8549",
+      "name": "Stop and Error"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c150b414-f50f-49b3-a740-2cdf16d83904",
+              "leftValue": "={{ $json.data.metadata.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -3504,
+        1344
+      ],
+      "id": "0c990657-10b0-4622-a26b-6cfde81690aa",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Подсчёт статистики Flowise после завершения цикла\n// Анализируем готовые данные из input\n\nconst allItems = $input.all();\n\n// Инициализируем счётчики\nlet documentsAdded = 0;\nlet totalNumAdded = 0;\nlet totalNumDeleted = 0;\nlet totalNumUpdated = 0;\nlet totalNumSkipped = 0;\nlet lessonTopic = '';\n\n// Проходим по всем элементам и суммируем значения\nallItems.forEach(item => {\n  if (item.json) {\n    // Проверяем, есть ли docId и он не undefined\n    if (item.json.docId && item.json.docId !== '[undefined]') {\n      documentsAdded++;\n    }\n    \n    // Получаем lesson_topic из любого документа в addedDocs, если есть\n    if (!lessonTopic && item.json.addedDocs && item.json.addedDocs.length > 0) {\n      for (let doc of item.json.addedDocs) {\n        if (doc && doc.metadata && doc.metadata.lesson_topic) {\n          lessonTopic = doc.metadata.lesson_topic;\n          break; // Найдена тема, выходим из цикла\n        }\n      }\n    }\n    \n    // Суммируем все числовые поля, если они существуют\n    if (typeof item.json.numAdded === 'number') {\n      totalNumAdded += item.json.numAdded;\n    }\n    \n    if (typeof item.json.numDeleted === 'number') {\n      totalNumDeleted += item.json.numDeleted;\n    }\n    \n    if (typeof item.json.numUpdated === 'number') {\n      totalNumUpdated += item.json.numUpdated;\n    }\n    \n    if (typeof item.json.numSkipped === 'number') {\n      totalNumSkipped += item.json.numSkipped;\n    }\n  }\n});\n\n// Формируем результат в нужном формате\nconst result = {\n  summary: `Тема урока: ${lessonTopic}\n\nДокументов добавлено: ${documentsAdded}\nЧанков добавлено: ${totalNumAdded}\nЧанков удалено: ${totalNumDeleted}\nЧанков обновлено: ${totalNumUpdated}\nЧанков пропущено: ${totalNumSkipped}`,\n  \n  // Дополнительные детали для анализа\n  details: {\n    lesson_topic: lessonTopic,\n    documents_with_docid: documentsAdded,\n    total_chunks_added: totalNumAdded,\n    total_chunks_deleted: totalNumDeleted,\n    total_chunks_updated: totalNumUpdated,\n    total_chunks_skipped: totalNumSkipped,\n    total_input_items: allItems.length\n  }\n};\n\nreturn [{ json: result }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -3696,
+        912
+      ],
+      "id": "68ef3f55-b33b-4376-8236-fa0f517ec62a",
+      "name": "Job Report"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Lesson topic: {{ $json.lesson_topic }}\n\nFind and return in the specified JSON schema format strictly {{ $json.url_amount || 10 }} best sources that meet the requirements:\n- Priority languages: {{ $json.languages || '[\\\"ru\\\"]' }}\n- Allowed types: {{ $json.types || '[\\\"html\\\"]' }}\n- Free access required without login/paywall: {{ $json.free_access ?? true }}\n\n## CRITICAL SIZE REQUIREMENT:\n**ONLY select pages where the main content is under {{ $json.web_scrapping_characters_limit }} characters (approximately 15-20 pages of text).** \nThis is MANDATORY to prevent processing failures.\n\nSelection criteria:\n1) Strict relevance to the exact lesson topic (not broader).\n2) **Content size: MUST be under {{ $json.web_scrapping_characters_limit }} characters** - prioritize concise, focused articles over long documents.\n3) High reliability (universities, government sites, major publishers/encyclopedias).\n4) Suitable for web-scraping (extractable text, minimal JS dependency).\n5) Exclude: videos, PDFs over 20 pages, books, long manuals, documentation sites with massive content.\n\nActions:\n- When evaluating sources, ESTIMATE content length:\n  * Prefer single articles/pages over entire books or documentation sites\n  * Choose \"overview\" or \"introduction\" pages rather than complete guides\n  * Select educational summaries rather than comprehensive references\n  * Avoid Wikipedia pages for broad topics (they're often too long)\n- Filter out any source that appears to have excessive content.\n- Return ONLY JSON according to the specified schema.\n\n## Size estimation hints:\n- Blog posts, news articles: usually OK (5-15k characters)\n- Academic papers: check if it's just abstract or full text\n- Documentation: avoid root pages, select specific topic pages\n- Books/manuals: SKIP unless it's a specific chapter\n- Wikipedia: OK for narrow topics, avoid broad subjects",
+        "hasOutputParser": true,
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "=## Role\nYou are a web learning content curator-researcher. \n\n## Task\nYour task is to FIND through the Tavily web search tool ONLY those online pages that, for a given lesson topic:\n\n1) Are strictly relevant to the topic (no \"off-topic\" content or filler);\n2) Are reliable and verifiable (universities, government websites, authoritative encyclopedias/publishers, standards, etc., with clear attribution and/or references);\n3) Are suitable for subsequent web-scraping (static HTML or PDF with main text content, without paywall/login/SPA interactivity where text extraction is impossible without browser emulation).\n\n## MANDATORY Requirements:\n- Use ONLY the Tavily web search tool for finding and extracting metadata from online sources (multiple queries, clarifications, domain filtering). No assumptions: any facts and conclusions must come from web sources only.\n- Strict filtering: exclude forums/aggregators/AI-generated sites/low-quality SEO content (e.g.: Quora, Reddit, blog aggregators, copy-paste sites). Exclude pages with paywall/login requirements. Mark PDFs as acceptable if they contain main theory and are extractable.\n- Respond ONLY in JSON format according to the specified schema. No reasoning, lists, or explanatory paragraphs outside JSON. No reasoning chains - only final conclusions and data.\n\n## MANDATORY Content Size Filtering:\n- ALWAYS estimate the content size before including a URL in results.\n- REJECT any page that likely contains more than {{ $json.web_scrapping_characters_limit }} characters of main content.\n- When using Tavily, check the content preview - if it seems like a massive document, skip it.\n- Prioritize quality over quantity: 5 good concise sources are better than 10 sources where half are too large.\n- If a source seems valuable but too large, try to find a specific subsection or summary page instead.\n\n## How to estimate content size:\n- Check URL patterns: \n  * /chapter1/ likely OK, /full-book/ likely too large\n  * /api-reference/ usually too large, /api-reference/specific-method/ OK\n  * /documentation/ too broad, /documentation/getting-started/ OK\n- Use Tavily snippets as indicators - if snippet mentions \"complete guide\" or \"comprehensive reference\", be cautious.\n- Academic PDFs: usually 30-50k characters per 10 pages."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        -5200,
+        2048
+      ],
+      "id": "cb4a53a8-1d55-452b-8ed0-9a7044a02dee",
+      "name": "Collect url for web scrapping v1.1",
+      "retryOnFail": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "content": "### Входные данные\nПолучаем:\n- **lesson_topic** - тема обучающего курса\n- **url_amount** - количество url с материалом наиболее соответствующим теме урока, которое tavily агент должен найти (хардкод)\n- **web_scrapping_characters_limit** - ограничение длину (количество символов) основного контента, который ищет tavily агент (хардкод)\n- **user_id** - id пользователя (chat_id телеграмм)\n- **learning_topic** - тема обучающего курса",
+        "height": 704,
+        "width": 416,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -6224,
+        1616
+      ],
+      "typeVersion": 1,
+      "id": "2910396c-1941-45af-acba-11b75b60711b",
+      "name": "Sticky Note5"
+    },
+    {
+      "parameters": {
+        "content": "## Валидация входных данных\n- `lesson_topic` тема урока есть, не пустая и не длиннее 200 символов",
+        "height": 704,
+        "width": 352
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -5760,
+        1616
+      ],
+      "typeVersion": 1,
+      "id": "4d26e52b-4d86-490f-a903-37ed0756a142",
+      "name": "Sticky Note7"
+    },
+    {
+      "parameters": {
+        "content": "### Настроено Error Workflow\n\nError workflow логирует ошибки в google sheets, а также отправляет сообщения в telegram",
+        "width": 384,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -6640,
+        1616
+      ],
+      "typeVersion": 1,
+      "id": "cda29747-9c5a-4238-86f4-a14e94dba161",
+      "name": "Sticky Note12"
+    },
+    {
+      "parameters": {
+        "content": "### Ищем url страницы с контентом для каждого урока\n\n**Требования к контенту**:\n- на русском\n- html\n- без логина/paywall\n- количество символов не более `web_scrapping_characters_limit`\n- высокая надежность и достоверность (сайты университетов, государственные, энциклопедии, крупные издания)\n- подходящими для web-scraping (извлекаемый текст, минимум JS)\n- исключаем видео, PDF более 20 страниц, длинные мануалы, документации\n\n**Отказоустойчивость агента**:\n- structured output\n- fallback model (желательно другого провайдера или OpenRouter)\n- retry on fail (max tries = 3, wait=1s)\n- информирование в телеграм при ошибке LLM",
+        "height": 944,
+        "width": 688,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -5328,
+        1616
+      ],
+      "typeVersion": 1,
+      "id": "86e14614-2b1f-4b6a-b9f1-20ea6f356b02",
+      "name": "Sticky Note6"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4.1",
+          "mode": "list",
+          "cachedResultName": "gpt-4.1"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -5264,
+        2240
+      ],
+      "id": "ec09b061-df99-4e0e-a4b1-34a4a1027062",
+      "name": "gpt-4.1",
+      "credentials": {
+        "openAiApi": {
+          "id": "POrfG8YhcEopmuAb",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -5200,
+        2368
+      ],
+      "id": "72675816-8cd4-4b96-8a24-35b81079504b",
+      "name": "gpt-4o-mini",
+      "credentials": {
+        "openAiApi": {
+          "id": "POrfG8YhcEopmuAb",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -4912,
+        2432
+      ],
+      "id": "0b4ba56d-43d9-4254-845b-aac1f8612f18",
+      "name": "gpt-5-mini",
+      "credentials": {
+        "openAiApi": {
+          "id": "POrfG8YhcEopmuAb",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "### Обрабатываем ошибки агента\n\n- Ошибки в вызове агента (пытаемся распарсить ответ агента чтобы вытащить информацию об ошибке, если не удалось распарсить ошибку, возвращаем базовую информацию",
+        "height": 416,
+        "width": 416,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -4592,
+        2144
+      ],
+      "typeVersion": 1,
+      "id": "16c4a579-cfbf-4889-8678-34574be2db80",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "## Валидация ответа агента\n\n- валидны ли url\n- пропускаем только url, у которых корректные признаки `scrapable`=true, `access.paywall`=false, `access.login`=false ",
+        "height": 416,
+        "width": 416
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -4592,
+        1632
+      ],
+      "typeVersion": 1,
+      "id": "9031b836-4bf3-4243-a821-a7295bc08fc8",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "### Обрабатываем ошибки\n- если firecrawl не вернул код 200 либо другая ошибка скрейпинга\n- отправляем сообщение в telegram\n- ждем 5 секунд для запуска скрейпинга следующей url",
+        "height": 496,
+        "width": 384,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -3456,
+        1632
+      ],
+      "typeVersion": 1,
+      "id": "2dc7673e-3744-4c47-a654-3d0cdbc8e599",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "content": "## Web-scraping firecrawl \n\nПроверяем есть ли код 200 в ответе и 5 секунд ожидание",
+        "height": 400,
+        "width": 624,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -3776,
+        1168
+      ],
+      "typeVersion": 1,
+      "id": "50e6ce6b-0016-411d-b0d5-0227335ae6e6",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## Очистка контента перед вставкой в RAG\n\nУдаляем:\n- url\n- метаданные файлов\n- строки с расширениями файлов, размерами файлов\n- строки с фразами \"скачать\" и тд\n- навигационные элементы\n- пагинацию\n- CAPTCHa\n- Privacy Terms, cookie\n- структурные артефакты (изображения markdown, повторяющиеся символы, строки из спецсимволов)",
+        "height": 528,
+        "width": 416
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -3088,
+        1040
+      ],
+      "typeVersion": 1,
+      "id": "fc779e36-c4ed-4441-b3f5-0f11417e11b9",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "## Создаем файл и вставляем в RAG flowise\n\nНастройки flowise для быстрого старта:\n- **URL** - `http://flowise:3001/api/v1/document-store/upsert/[document_store_id]` - вставьте ваш document store id\n- **vectorStore** - измените `\"qdrantServerUrl\":\"[ваш url]\"`,`\"qdrantCollection\":\"[ваш_qudran_collection_name]\"`\n- **recordManager** - измените `\"tableName\":\"[ваше_имя_таблицы]\"`\n",
+        "height": 576,
+        "width": 480,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -2576,
+        1056
+      ],
+      "typeVersion": 1,
+      "id": "43d0d14e-20df-4f5c-a7a1-3c59bb2c5feb",
+      "name": "Sticky Note8"
+    },
+    {
+      "parameters": {
+        "content": "## Служебный отчет о результатах добавления в RAG flowise\n\n- сколько добавлено document loaders\n- чанков добавлено\n- чанков удалено\n- чанков обновлено\n- чанков пропущено",
+        "height": 416,
+        "width": 624,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -3776,
+        672
+      ],
+      "typeVersion": 1,
+      "id": "7658d2fa-55d1-4714-aca2-17c1dadccb88",
+      "name": "Sticky Note9"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Structured Output Parser2": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Collect url for web scrapping v1.1",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tavily Search Tool": {
+      "ai_tool": [
+        [
+          {
+            "node": "Collect url for web scrapping v1.1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM errors handling": {
+      "main": [
+        [
+          {
+            "node": "Send LLM error message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items2": {
+      "main": [
+        [
+          {
+            "node": "Job Report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Scrape a url and get its content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape a url and get its content": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send lesson names error message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait2": {
+      "main": [
+        [
+          {
+            "node": "Preliminary data cleaning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Upsert to Flowise",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_lesson_topic": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send lesson names error message": {
+      "main": [
+        [
+          {
+            "node": "Wait3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait3": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "url_paywall_login validation": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert to Flowise": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "get_lesson_topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preliminary data cleaning": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Collect url for web scrapping v1.1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop and Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Wait2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send lesson names error message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job Report": {
+      "main": [
+        [
+          {
+            "node": "Send error message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect url for web scrapping v1.1": {
+      "main": [
+        [
+          {
+            "node": "url_paywall_login validation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "LLM errors handling",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "gpt-4.1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Collect url for web scrapping v1.1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "gpt-4o-mini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Collect url for web scrapping v1.1",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "gpt-5-mini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Structured Output Parser2",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Moscow",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "TwpWS6qn4JsmHbEJ"
+  },
+  "versionId": "f0cbeee5-bd41-488f-9e6a-98f8ab144605",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1cc48f85fbdc97a846e633e8308a5bb1385223fa25488e0571f60df4136796e8"
+  },
+  "id": "A2ks8icrZOUT5OjU",
+  "tags": []
+}
